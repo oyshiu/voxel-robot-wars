@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxel Robot Wars</title>
+<meta name="claude:search" content="A browser prototype of a voxel robot combat game. Build robots from snap-together parts like wheels, armor, spinners, hammers and flippers, then fight a friend on the same keyboard in an arena where parts break off and fly around with real physics. Dark industrial arena, grey voxel robots with orange and blue glowing lights; similar to robot battle shows and block-based vehicle builders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#eef0f3;--dim:#9aa0aa;--p0:#ff7a24;--p1:#2bb4ff;--y:#e7b416;--panel:rgba(22,24,28,.86);--line:#3a3e46}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#17191c;color:var(--ink);font:15px/1.45 "Chakra Petch",system-ui,sans-serif}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;background:#2a2d33;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 14px;cursor:pointer}
+button:hover{background:#353941}button:focus-visible,input:focus-visible{outline:2px solid var(--y);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+input{font:inherit;font-size:16px;color:inherit;background:#15171a;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.ui{position:fixed;z-index:2;display:none}
+body[data-mode=menu] .m,body[data-mode=battle] .b,body[data-mode=builder] .k{display:flex}
+body[data-mode=battle] #hudBig{display:grid}
+#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:9;background:#17191c;font-size:20px;letter-spacing:.02em}
+/* menu */
+#title{top:0;left:0;right:0;justify-content:center;padding:22px 16px 0;pointer-events:none}
+#title h1{margin:0;font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:700;text-shadow:0 4px 30px rgba(0,0,0,.6)}
+#title h1 span{color:var(--y)}
+#menu{left:0;right:0;bottom:0;padding:16px;gap:16px;justify-content:center;align-items:flex-end;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;width:min(340px,100%);display:flex;flex-direction:column;gap:8px;backdrop-filter:blur(6px)}
+.card h2{margin:0;font-size:13px;font-weight:600;color:var(--dim)}
+.card .nm{font-size:24px;font-weight:700;line-height:1.1;display:flex;align-items:center;gap:8px}
+.card .nm b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .nm button{min-width:40px;padding:0}
+.card small{color:var(--dim);font-size:13px}
+.row{display:flex;gap:6px;flex-wrap:wrap}.row button{flex:1}
+#menu .seg{display:flex}#menu .seg button{border-radius:0;flex:1}#menu .seg button:first-child{border-radius:8px 0 0 8px}#menu .seg button:last-child{border-radius:0 8px 8px 0}#menu .seg button+button{border-left:0}
+.seg.sm button{min-height:30px;padding:2px 10px;font-size:13px}#menu .seg button.on{background:#3a3420;border-color:var(--y);color:#fff}
+.pt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#c0{border-top:3px solid var(--p0)}#c1{border-top:3px solid var(--p1)}
+.mid{display:flex;flex-direction:column;align-items:center;gap:8px;width:min(260px,100%)}
+#fight{font-size:28px;font-weight:700;background:var(--y);color:#151515;border:0;padding:12px 34px;min-height:60px;width:100%;box-shadow:0 8px 30px rgba(231,180,22,.25)}
+#fight:hover{background:#f5c52a}
+.keys{font-size:13px;color:var(--dim);text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.keys kbd{font:inherit;color:var(--ink);background:#2a2d33;border:1px solid var(--line);border-radius:4px;padding:0 5px}
+#menuMsg{color:#ff8a7a;font-size:13px;text-align:center;min-height:1em}
+.tiny{display:flex;gap:6px}.tiny button{font-size:12px;min-height:32px;padding:2px 8px;background:transparent}
+/* battle */
+#hud{top:0;left:0;right:0;padding:14px 16px;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:12px}
+.pl{width:min(360px,40vw);display:flex;flex-direction:column;gap:5px}
+.pl.r{align-items:flex-end;text-align:right}
+.pl .n{font-size:20px;font-weight:700;line-height:1.1}
+.bar{width:100%;height:12px;background:rgba(0,0,0,.5);border:1px solid #444a53;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;transition:width .15s}
+.bar.thin{height:6px}
+.r .bar i{margin-left:auto}
+#hud0 .bar i{background:var(--p0)}#hud1 .bar i{background:var(--p1)}
+.bar.thin i{background:#c9ccd1!important}
+.st{font-size:14px;color:var(--y);min-height:1.2em;font-weight:600}
+#hudTime{font-size:26px;font-weight:700;text-shadow:0 2px 12px #000}
+#hudBig{position:fixed;inset:0;place-items:center;font-size:clamp(60px,12vw,140px);font-weight:700;pointer-events:none;text-shadow:0 6px 40px rgba(0,0,0,.7);z-index:2}
+#help{bottom:10px;left:0;right:0;justify-content:center;pointer-events:none}
+#help div{font-size:13px;color:var(--dim);background:rgba(0,0,0,.45);padding:6px 12px;border-radius:8px;text-align:center}
+#help kbd{font:inherit;color:var(--ink)}
+#quit{position:fixed;bottom:12px;right:12px;z-index:3;font-size:13px;min-height:34px}
+#tBar{bottom:12px;left:50%;transform:translateX(-50%);gap:12px;align-items:center;background:var(--panel);border:1px solid var(--y);border-radius:12px;padding:6px 8px 6px 14px;font-size:13px;width:max-content;max-width:calc(100vw - 260px)}
+#tBar span{color:var(--dim)}#tBar button{min-height:34px;font-size:13px}#tBar kbd{font:inherit;color:var(--dim)}
+body:not([data-test="1"]) #tBar,body[data-test="1"] #help,body[data-test="1"] #hudTime,body[data-test="1"] #quit .nt,body:not([data-test="1"]) #quit .t{display:none!important}
+body[data-test="1"] #quit{background:var(--y);color:#151515;border:0;font-weight:700}
+#result{position:fixed;inset:0;z-index:4;display:grid;place-items:center;background:rgba(10,11,13,.55)}
+#result[hidden]{display:none}
+#result>div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 30px;text-align:center;display:flex;flex-direction:column;gap:10px;min-width:min(340px,92vw)}
+#resWho{font-size:40px;font-weight:700;line-height:1.05}#resWhy{color:var(--dim)}
+/* builder */
+#bTop{top:0;left:0;right:0;padding:12px 16px;gap:8px;align-items:center;flex-wrap:wrap;background:linear-gradient(#17191cf0,#17191c00)}
+#bTop input{width:170px}
+.mass{display:flex;flex-direction:column;gap:3px;min-width:130px}
+.mass span{font-size:13px;color:var(--dim)}
+.mass .bar i{background:var(--y)}
+#bTop .sp{flex:1}
+#bDone{background:var(--y);color:#151515;border:0;font-weight:700}
+#bSide{top:74px;left:12px;bottom:12px;width:250px;flex-direction:column;gap:8px}
+#palette{display:flex;flex-direction:column;gap:5px;overflow:auto;padding-right:2px}
+.part{display:flex;align-items:center;gap:8px;text-align:left;padding:3px 8px 3px 3px;background:var(--panel)}
+.part img{width:48px;height:48px;flex:none}
+.part b{display:block;font-weight:600;font-size:14px}.part small{color:var(--dim);font-size:12px}
+.part.on{border-color:var(--y);background:#3a3420}
+#bInfo{flex-direction:column;gap:6px;right:12px;bottom:12px;width:min(320px,calc(100vw - 290px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13px}
+#bDesc{font-weight:600;font-size:14px}
+#bInfo p{margin:6px 0 0;color:var(--dim)}
+#bInfo summary{cursor:pointer;color:var(--dim)}
+#bMsg{color:#ff8a7a;min-height:0}#bMsg:empty{display:none}
+#bStats{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+#bStats div{display:flex;flex-direction:column}#bStats span{color:var(--dim);font-size:12px}#bStats b{font-weight:600}
+#bSelActs button{min-height:34px}
+.seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left:0}
+#bTop button.on{background:#3a3420;border-color:var(--y);color:#fff}
+#bTop kbd{font:inherit;font-size:11px;color:var(--dim);margin-left:4px}
+#bViews{left:276px;bottom:12px;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 6px}
+#bViews span{font-size:12px;color:var(--dim);padding:0 4px}#bViews button{min-height:32px;padding:2px 10px;font-size:13px}
+#bWarn{margin:0;padding-left:18px;color:#ffb37a}
+#bWarn:empty{display:none}
+@media(max-width:1400px){#bTop kbd{display:none}}
+@media(max-width:1240px){#bSide{top:122px}}
+@media(max-width:700px){#bViews{left:190px}#bSide{width:170px}.part img{width:36px;height:36px}.part small{display:none}#bInfo{display:none!important}}
+</style>
+</head>
+<body data-mode="loading">
+<canvas id="c"></canvas>
+<div id="loading">Loading the arena…</div>
+
+<!-- menu -->
+<div class="ui m" id="title"><h1>Voxel Robot <span>Wars</span></h1></div>
+<div class="ui m" id="menu">
+  <div class="card" id="c0">
+    <h2>Player 1 robot</h2>
+    <div class="nm"><button id="pPrev0" aria-label="Previous robot">‹</button><b id="pName0"></b><button id="pNext0" aria-label="Next robot">›</button></div>
+    <small id="pStats0"></small><small id="pIdx0"></small>
+    <div class="row"><button id="pEdit0">Edit</button><button id="pCopy0">Copy</button><button id="pNew0">New</button></div>
+  </div>
+  <div class="mid">
+    <button id="fight">Fight</button>
+    <div id="menuMsg"></div>
+    <div class="keys">P1 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive · <kbd>F</kbd> spin <kbd>G</kbd> hammer <kbd>H</kbd> flip<span id="keysP2"><br>P2 <kbd>Arrows</kbd> drive · <kbd>,</kbd> spin <kbd>.</kbd> hammer <kbd>/</kbd> flip</span><br>Gamepads: stick · A spin · X hammer · B flip</div>
+    <div class="tiny"><button id="pDel">Delete P1 robot</button><button id="pReset">Add starter robots</button></div>
+  </div>
+  <div class="card" id="c1">
+    <div class="pt"><h2 id="p2Title">Player 2 robot</h2><div class="seg sm"><button data-p2="human">Human</button><button data-p2="cpu">CPU</button></div></div>
+    <div class="seg sm" id="lvlRow"><button data-lvl="0">Easy</button><button data-lvl="1">Normal</button><button data-lvl="2">Hard</button></div>
+    <div class="nm"><button id="pPrev1" aria-label="Previous robot">‹</button><b id="pName1"></b><button id="pNext1" aria-label="Next robot">›</button></div>
+    <small id="pStats1"></small><small id="pIdx1"></small>
+    <div class="row"><button id="pEdit1">Edit</button><button id="pCopy1">Copy</button><button id="pNew1">New</button></div>
+  </div>
+</div>
+
+<!-- battle -->
+<div class="ui b" id="hud">
+  <div class="pl" id="hud0"><div class="n" id="hudName0" style="color:var(--p0)"></div><div class="bar"><i id="hudCore0"></i></div><div class="bar thin"><i id="hudInt0"></i></div><div class="st" id="hudStuck0"></div></div>
+  <div id="hudTime">3:00</div>
+  <div class="pl r" id="hud1"><div class="n" id="hudName1" style="color:var(--p1)"></div><div class="bar"><i id="hudCore1"></i></div><div class="bar thin"><i id="hudInt1"></i></div><div class="st" id="hudStuck1"></div></div>
+</div>
+<div class="ui b" id="hudBig"></div>
+<div class="ui b" id="tBar"><b>Test drive</b><span>Drive with WASD or arrows · F / , spin · G / . hammer · H / slash flip · nothing is saved</span><button id="tReset">Reset <kbd>T</kbd></button></div>
+<div class="ui b" id="help"><div>Destroy the core, knock them into the pit, or leave them stuck for 8 seconds · Big bar = core, thin bar = whole robot · <kbd>Esc</kbd> garage</div></div>
+<button class="ui b" id="quit"><span class="nt">Garage</span><span class="t">Back to builder (Esc)</span></button>
+<div id="result" hidden><div><div id="resWho"></div><div id="resWhy"></div><div class="row"><button id="rematch">Rematch</button><button id="toGarage">Garage</button></div></div></div>
+
+<!-- builder -->
+<div class="ui k" id="bTop">
+  <input id="bName" maxlength="24" aria-label="Robot name">
+  <div class="mass"><span id="bMass"></span><div class="bar thin"><i id="bMassBar"></i></div></div>
+  <div class="seg" role="group" aria-label="Tool">
+    <button data-tool="place" title="Place parts (B)">Place <kbd>B</kbd></button>
+    <button data-tool="move" title="Select and drag parts (V)">Move <kbd>V</kbd></button>
+    <button data-tool="erase" title="Delete parts, click or drag across (X)">Erase <kbd>X</kbd></button>
+  </div>
+  <button id="bMirror" aria-pressed="false" title="Mirror left/right while placing and erasing (M)">Mirror <kbd>M</kbd></button>
+  <button id="bRot" title="Rotate (R)">Rotate <kbd>R</kbd></button>
+  <div class="seg"><button id="bUndo" title="Undo (Ctrl/Cmd+Z)">Undo</button><button id="bRedo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button></div>
+  <button id="bClear">Clear</button>
+  <div class="sp"></div>
+  <button id="bTest" title="Drive this robot against a training dummy">Test drive</button><button id="bCancel">Cancel</button><button id="bDone">Save robot</button>
+</div>
+<div class="ui k" id="bSide"><div id="palette"></div></div>
+<div class="ui k" id="bViews"><span>View</span><button data-view="3d">3D</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button><button data-view="top">Top</button></div>
+<div class="ui k" id="bInfo">
+  <div id="bDesc"></div>
+  <div id="bSelActs" hidden class="row"><button id="bSelRot">Rotate</button><button id="bDel">Delete</button></div>
+  <div id="bMsg"></div>
+  <div id="bStats"></div>
+  <ul id="bWarn"></ul>
+  <details><summary>Controls</summary><p><b>Place</b>: click, or drag a part from the list onto the robot. <b>Move</b>: drag a part to a new spot, click to select it. <b>Erase</b>: click or drag across parts. Right-click or shift-click also deletes. <b>R</b> rotates the next part, or the selected one. <b>E</b> rotates the part under the cursor. <b>Delete</b> removes the selected or hovered part. <b>Ctrl/Cmd+Z</b> undo, <b>Shift</b> to redo. Drag empty space to orbit, scroll to zoom, keys 1–9 pick a part. The glowing arrow is the robot's front; wheels, hammers, flippers, wedges and spikes work the way they face.</p></details>
+</div>
+
+<script>/*BUNDLE*/</script>
+</body>
+</html>
