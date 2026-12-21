@@ -1,10 +1,11 @@
 {
-  "name": "robowars",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "voxel-robot-wars",
+  "version": "2.0.0",
+  "description": "Voxel robot combat: cell-level editor, physics sandbox and test arena",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "node build.mjs",
+    "build:v0": "node build.mjs v0",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [],
   "author": "",
@@ -14,5 +15,7 @@
     "esbuild": "^0.28.2",
     "puppeteer-core": "^26.3.0",
     "three": "^0.187.0"
-  }
+  },
+  "type": "module",
+  "private": true
 }
