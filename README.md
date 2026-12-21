@@ -1,0 +1,21 @@
+# Voxel Robot Wars
+
+Browser game about building combat robots cell by cell and testing them with real physics.
+
+- `src/`: version 2, the robot editor, physics and test arena
+  - `model.js`: grid, materials, parts, what is attached to what, example robots
+  - `sim.js`: physics, damage and breaking; runs without a screen
+  - `editor.js`, `arena.js`, `voxels.js`, `main.js`, `index.html`: what you see
+- `v0/`: the first prototype, kept playable
+- `test/`: automated checks of the physics and the example robots
+
+## Commands
+
+- `npm install`, then `npm run build` writes the whole game to `dist/index.html`. Open that file in a browser.
+- `npm run build:v0` builds the old version to `v0/dist/index.html`.
+- `npm test` runs the checks.
+
+## Tuning
+
+Material weight, strength and grip are in `MATERIALS` and part weights in `DEVICES`, both in `src/model.js`.
+The arena sliders multiply the values in `TUNE` in `src/sim.js`.

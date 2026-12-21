@@ -256,10 +256,10 @@ export function examples() {
   }
   { // flipper: hinge at the back, long arm over the deck, scoop down at the front
     const b = builder('Shovel').core(12, 2, 3);
-    b.hull(9, 1, 1, 18, 4, 18, 'alu', 4).wheels('wheelM', 0, [1, 15], 9);
-    b.box('plastic', 11, 5, 2, 16, 5, 6);
+    b.hull(9, 1, 1, 18, 3, 18, 'alu', 4).wheels('wheelM', 0, [1, 15], 9);
+    b.box('plastic', 12, 5, 2, 15, 5, 6);
     const h = b.dev('hinge', 12, 6, 2, 2, { fwd: 4, key: 'KeyF', angle: -55, speed: 100 });
-    b.box('alu', 12, 10, 2, 15, 10, 5, h, 1).box('alu', 13, 10, 3, 14, 12, 21, h, 1).box('alu', 13, 1, 21, 14, 9, 23, h, 1);
+    b.box('alu', 12, 10, 2, 15, 10, 5, h, 1).box('alu', 13, 10, 3, 14, 12, 21, h, 1).box('alu', 12, 1, 21, 15, 9, 23, h, 1);
     b.box('alu', 10, 1, 21, 17, 1, 23, h, 1).box('steel', 10, 0, 21, 17, 0, 26, h);
     out.push(b.r);
   }

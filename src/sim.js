@@ -314,7 +314,7 @@ export class Sim {
     if (a) cells += this.damage(A, a, (E * hb) / (ha + hb) * (b ? b.sharp : A.root && isWheel(A.root) ? 0.15 : 1), pt, rel, dirty);
     if (b) cells += this.damage(B, b, (E * ha) / (ha + hb) * (a ? a.sharp : B.root && isWheel(B.root) ? 0.15 : 1), pt, rel, dirty);
     if (E > 25) {
-      this.fx.push({ type: 'hit', p: pt, n, e: E });
+      this.fx.push({ type: 'hit', p: pt, n, e: E, robots: [A?.robot, B?.robot], soft: [A, B].some((q) => q?.root && isWheel(q.root)) });
       this.lastHit = { t: this.time, energy: before.energy + E, cells: before.cells + cells };
     }
     for (const [p, h] of [[A, a], [B, b]]) if (p && h) { const w = worst.get(p); if (!w || w.J < J) worst.set(p, { J, at: h.at, n }); }
