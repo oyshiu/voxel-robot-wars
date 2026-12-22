@@ -8,4 +8,4 @@ export const MATERIALS = {
   rubber: { name: 'Rubber', density: 260, tough: 900, hard: 0.3, grip: 1, metal: 0, rough: 0.95 },
 };
 // How much damage energy (J) the core takes before the robot is out. Bigger and tougher is better, but not in proportion, so small robots keep a chance.
-export const coreHealth = (mat, volume) => 6500 * (MATERIALS[mat].tough / MATERIALS.alu.tough) ** 0.5 * (volume / 0.2) ** 0.4;
+export const coreHealth = (mat, volume) => 6500 * (MATERIALS[mat].tough / MATERIALS.alu.tough) ** 0.4 * (volume / 0.2) ** 0.4;

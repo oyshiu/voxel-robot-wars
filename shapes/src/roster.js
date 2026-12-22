@@ -51,7 +51,7 @@ const gritGoblin = (id, name) => {
 const ceilingFan = (id, name) => {
   const r = start(id, name, { w: 0.9, l: 1, h: 0.24, front: 0.1, back: 0.1 }, { r: 0.14, w: 0.12 }), f = r.items[0];
   const mast = add(r, f, part('block', { w: 0.2, l: 0.2, h: 0.12, top: 0.9 }, { mat: 'steel' }), top(r, 0, 0.12));
-  const m = add(r, mast, part('motor', { r: 0.12 }, { tilt: -10 }), { s: 0, f: 4, u: 0, v: 0 });
+  const m = add(r, mast, part('motor', { r: 0.13 }, { tilt: -10 }), { s: 0, f: 4, u: 0, v: 0 });
   add(r, m, part('bar', { l: 1.7, w: 0.16, h: 0.08, end: 0.5 }, { paint: WHITE }));
   add(r, f, part('bumper', { w: 0.9, l: 0.12, h: 0.08 }), { s: 0, f: NOSE, u: 0, v: 0.2 });
   return r;
@@ -154,8 +154,8 @@ const lampshadeLarry = (id, name) => {
   return r;
 };
 const brickBulldog = (id, name) => {
-  const r = start(id, name, { w: 0.9, l: 1, h: 0.2, front: 0.2, back: 0.2 }, { mat: 'steel', r: 0.17, w: 0.2 }), f = r.items[0];
-  add(r, f, part('wedge', { w: 1, l: 0.3, h: 0.18 }, { paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.3 });
+  const r = start(id, name, { w: 0.85, l: 0.95, h: 0.18, front: 0.2, back: 0.2 }, { mat: 'steel', r: 0.17, w: 0.2 }), f = r.items[0];
+  add(r, f, part('wedge', { w: 0.7, l: 0.26, h: 0.16 }, { mat: 'alu', paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.3 });
   add(r, f, part('wedge', { w: 0.8, l: 0.25, h: 0.18 }), { s: 0, f: TAIL, u: 0, v: 0.3 });
   const ram = mechanism(r, 'pusher', -0.22); ram[2].p.w = 0.5; ram[2].paint = RED;
   add(r, f, part('block', { w: 0.24, l: 0.5, h: 0.14, top: 0.8 }, { mat: 'steel' }), top(r, 0.3, -0.05), { mirror: true });
