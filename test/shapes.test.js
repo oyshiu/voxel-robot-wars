@@ -5,6 +5,7 @@ import { Sim } from '../shapes/src/sim.js';
 import * as P from '../shapes/src/parts.js';
 import { dummy } from '../shapes/src/dummy.js';
 import { inspect } from '../shapes/src/check.js';
+import { coreHealth } from '../shapes/src/materials.js';
 import { box, clip, shatter, volume, bevel, apply, pointsOf, transform } from '../shapes/src/geom.js';
 await RAPIER.init();
 const still = { f: 0, t: 0, lift: false, up: false };
@@ -37,7 +38,7 @@ test('the example robots are sound, stand still and stay in one piece', () => {
   for (const r of P.examples()) { const c = inspect(r); assert.deepEqual(c.notes, [], r.name); assert.ok(c.mass < P.LIMIT); const { me } = fight(() => ({}), { robot: r, time: 1 }); assert.equal(me.health, 1, r.name); assert.ok(upOf(me) > 0.99, r.name); }
 });
 for (const [name, time] of [['Whirl', 7], ['Buzz', 7]]) test(`${name} spins up and does real damage`, () => {
-  const { foe, me } = fight((t) => ({ fire: t > 0.1 && t < 0.2, f: t > 2.5 && t < 4.5 ? 1 : 0 }), { robot: bot(name), yaw: Math.PI / 2, time }); assert.ok(foe.health < 0.97, `${foe.health}`); assert.ok(me.health > 0.5);
+  const { foe, me } = fight((t) => ({ fire: t > 0.1 && t < 0.2, f: t > 2.5 && t < 4.5 ? 1 : 0 }), { robot: bot(name), yaw: Math.PI / 2, time }); assert.ok(foe.health < 0.97 || foe.lost > 0 || foe.main.parts.some((p) => p.hurt > 400), `${foe.health}`); assert.ok(me.health > 0.5);
 });
 test('the hammer swings over the top and comes back', () => {
   const s = new Sim(RAPIER), me = s.addRobot(ready(bot('Knocker')), { x: 0, y: 0.01, z: 0 }), d = me.movers[0]; let far = 0;
@@ -85,7 +86,7 @@ function alone(build, act, time = 3, frame = 'low') { // one robot on its own, b
 const at = (t, ...on) => (t > 0.5 && t < 0.6 ? on : []);
 test('a hammer that hits its own robot stops there, does damage and comes back', () => {
   const { c, s, me, own, top } = alone((put) => { put(P.WEAPONS.hammer.make(), { u: 0, v: 0 }); put([P.make('block', { p: { h: 0.4 } })], { u: 0, v: 0.75 }); }, (t) => ({ fire: at(t, 0) }), 3, 'long');
-  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); assert.ok(top[0] > 1.6 && top[0] < 2.45, `${top[0]}`); assert.ok(me.health < 1 && me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
+  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); assert.ok(top[0] > 1.6 && top[0] < 2.45, `${top[0]}`); assert.ok(me.main.parts.find((p) => p.name === 'Block').hurt > 50); assert.ok(me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
 });
 test('a spinner crashes into a part in its way, and turns freely without it', () => {
   const go = (block) => alone((put) => { put(P.WEAPONS.spinner.make(), { u: 0, v: 0 }); if (block) put([P.make('spike')], { u: 0.7, v: 0.7 }); }, (t) => ({ fire: at(t, 0) }));
@@ -100,4 +101,25 @@ test('a second weapon that is out of the way slows nothing down', () => {
 test('a stuck spinner is freed when the part that blocks it comes off', () => {
   const { me, s, c } = alone((put, r) => { const m = put([P.make('motor')], { u: 0, v: 0 }); P.attach(r, [P.make('disc')], m.id, {}); put([P.make('block', { p: { h: 0.3 } })], { u: 0, v: 0.5 }); }, () => ({}), 0.2);
   assert.ok(c.notes.some((n) => n.includes('stuck'))); assert.equal(me.movers[0].jammed, true); const part = me.main.parts.find((p) => p.name === 'Block'); s.hurt({ piece: me.main, part }, 100, 9999, me.main.at({ x: 0, y: 0.4, z: 0.3 }), { x: 0, y: 0, z: 5 }, new Set()); assert.equal(me.movers[0].jammed, false);
+});
+const hit = (s, R, part, E, J = 0) => { const d = new Set(), p = R.main.at({ x: 0, y: 0.25, z: 0.3 }); s.hurt({ piece: R.main, part }, E, J, p, { x: 0, y: -5, z: 0 }, d); for (const q of d) if (q.parts.length) q.rebuild(); return s.takeFx(); };
+test('only the core decides who is out, and it breaks apart', () => {
+  const { s, foe } = fight(() => ({}), { time: 0.3 }), turret = foe.main.parts.find((p) => p.name === 'Turret'), core = foe.core, n = foe.main.parts.length; s.takeFx();
+  hit(s, foe, turret, 50000, 9999); assert.equal(foe.health, 1); assert.equal(foe.dead, false); assert.ok(!foe.main.parts.includes(turret));
+  hit(s, foe, core, foe.maxHp / 2); assert.ok(Math.abs(foe.health - 0.5) < 1e-9); assert.ok(core.state.some((c) => Math.hypot(...c.off) > 0.01)); assert.equal(core.state.length, core.full);
+  const fx = hit(s, foe, core, foe.maxHp); assert.ok(fx.some((e) => e.type === 'dead' && !e.counted)); assert.equal(foe.dead, true); assert.ok(core.state.length < core.full && core.state.length > 0); assert.ok(foe.main.parts.length < n - 1);
+  for (let i = 0; i < 240; i++) s.step(); for (const p of s.pieces) assert.ok(Number.isFinite(p.body.translation().y)); hit(s, foe, core, 9999);
+});
+test('a bigger or tougher core lasts longer', () => {
+  assert.ok(coreHealth('steel', 0.2) > coreHealth('alu', 0.2) * 1.5); assert.ok(coreHealth('plastic', 0.2) < coreHealth('alu', 0.2)); assert.ok(coreHealth('alu', 0.4) > coreHealth('alu', 0.2));
+  const r = P.frameRobot('low'), hp = () => new Sim(RAPIER).addRobot(ready(r), { x: 0, y: 0.01, z: 0 }).maxHp, a = hp(); P.setParam(r.items[0], 'l', 1.8); assert.ok(hp() > a);
+});
+test('a robot that cannot drive is counted out after ten seconds, and one that can is not', () => {
+  const { s, me, foe } = fight(() => ({}), { time: 0.3 }); for (const w of foe.wheels) { s.unlink(w); s.free(w.piece, null); }
+  const at = {}; for (let i = 0; i < 14 * 120 && !foe.dead; i++) { s.step(); if (foe.count > 0) at.start ??= s.time; } assert.equal(foe.dead, true); assert.ok(s.time - at.start > 9.9 && s.time - at.start < 10.2); assert.equal(foe.health > 0.9, true); assert.equal(me.dead, false); assert.equal(me.count, 0); assert.equal(foe.core.state.length, foe.core.full);
+});
+test('getting back on the wheels stops the count', () => {
+  const s = new Sim(RAPIER), me = s.addRobot(ready(P.frameRobot('low')), { x: 0, y: 0.01, z: 0 }), side = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }; for (let i = 0; i < 30; i++) s.step(); let most = 0;
+  for (let i = 0; i < 400; i++) { for (const p of me.pieces) { p.body.setTranslation({ x: 0, y: 1.5, z: 0 }, true); p.body.setRotation(side, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); p.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } s.step(); most = Math.max(most, me.count); } // held up on its side
+  assert.ok(most > 2 && most < 2.6, `${most}`); for (const p of me.pieces) { p.body.setTranslation({ x: 0, y: 0.02, z: 0 }, true); p.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); } for (let i = 0; i < 240; i++) s.step(); assert.equal(me.count, 0); assert.equal(me.dead, false);
 });

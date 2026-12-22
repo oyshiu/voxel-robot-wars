@@ -1,10 +1,12 @@
 // Physics and damage for shaped robots. Runs without a screen.
-import { MATERIALS } from './materials.js';
+import { MATERIALS, coreHealth } from './materials.js';
 import { pointsOf, centre, volume } from './geom.js';
 
 export const STEP = 1 / 120, HALF = 9;
 export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
 const G_ENV = 1, G_LOOSE = 2, G_BIT = 4;
+export const COUNT = 10; // seconds a robot may lie there without being able to drive
+const FALL = 0.35; // help: the core takes less from landing on the floor or hitting a wall than from a weapon
 const OWN_HIT = 0.5; // help: hitting yourself hurts half as much
 const v3 = (x, y, z) => ({ x, y, z }), add = (a, b) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z), mul = (a, s) => v3(a.x * s, a.y * s, a.z * s);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, len = (a) => Math.hypot(a.x, a.y, a.z), cross = (a, b) => v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
@@ -66,7 +68,7 @@ export class Sim {
   }
   addRobot(def, pos, yaw = 0, weight = 1) {
     const slot = [0, 1, 2].find((i) => !this.robots.some((r) => r.slot === i)), q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
-    const R = { def, slot, weight, input: { f: 0, t: 0, lift: false, keys: new Set(), up: false }, wheels: [], movers: [], groups: new Map(), pieces: new Set(), health: 1, dead: false, lost: 0, over: 0, hp: 11000, maxHp: 11000 };
+    const R = { def, slot, weight, input: { f: 0, t: 0, lift: false, keys: new Set(), up: false }, wheels: [], movers: [], groups: new Map(), pieces: new Set(), health: 1, dead: false, lost: 0, over: 0, idle: 0, count: 0 }, core = def.parts.find((p) => p.core); R.hp = R.maxHp = coreHealth(core.mat, volume(core.poly));
     R.mass = (def.parts.reduce((m, p) => m + p.mass, 0) + def.wheels.reduce((m, w) => m + w.mass, 0)) * weight;
     // which parts of this robot can hit each other: pairs on one mover are looked up, parts on two movers always can unless they touch at rest
     R.up = new Map(def.movers.map((m) => [m.key, m.group])); R.hits = new Map(); R.close = new Set();
@@ -74,7 +76,7 @@ export class Sim {
     const self = (g) => !!g && (def.movers.length > 1 || !!def.movers[0].hits?.length);
     const spawn = (...a) => { const p = this.track(new Piece(this, R, ...a)); p.spawn(pos, q); return p; };
     for (const g of [0, ...def.movers.map((m) => m.key)]) R.groups.set(g, spawn(g ? 'moving' : 'body', def.parts.filter((p) => p.group === g), null, g, self(g)));
-    R.main = R.groups.get(0);
+    R.main = R.groups.get(0); R.core = R.main.parts.find((p) => p.core);
     for (const w of def.wheels) { const base = R.groups.get(w.group) || R.main, piece = spawn('wheel', [], w, w.group || 0, self(w.group)); R.wheels.push({ ...w, hp: 1600, base, piece, joint: this.hinge(base, piece, w, v3(1, 0, 0)) }); }
     for (const m of def.movers) {
       const base = R.groups.get(m.group) || R.main, piece = R.groups.get(m.key), axis = v3(...m.axis), d = { ...m, axis, base, piece, on: false, kick: 0, a: 0, halt: Infinity, stuck: m.stuck || [], joint: this.hinge(base, piece, v3(...m.pivot), axis) }; let far = 0.12;
@@ -128,12 +130,16 @@ export class Sim {
       if (this.touching(d.piece)) grounded++;
     }
     R.grounded = grounded;
+    // out as well when it cannot drive: no wheel on anything for a while. Being thrown or pushed about does not count
+    const stuck = live && !this.robots.some((r) => r.dead) && !(Math.abs(up.y) > 0.35 && R.wheels.some((d) => d.joint && d.base === R.main && this.touching(d.piece, true))); R.idle = stuck ? R.idle + STEP : Math.max(0, R.idle - STEP * 20); if (!R.idle) R.count = 0;
+    if (R.idle > 1 && (R.count || len(B.linvel()) < 1)) { R.count += STEP; if (R.count >= COUNT) { R.dead = true; this.fx.push({ type: 'dead', robot: R, p: B.worldCom(), counted: true }); } }
     if (live && grounded >= 2 && Math.abs(up.y) > 0.5) { const err = clamp(w - B.angvel().y, -6, 6); if (I.t || Math.abs(B.angvel().y) > 0.4) B.applyTorqueImpulse(v3(0, err * R.mass * 4 * STEP, 0), true); }
     if (live && I.up) { const a = cross(up, v3(0, 1, 0)), n = len(a), ax = n < 0.05 ? rot(q, v3(0, 0, 1)) : mul(a, 1 / n); B.applyTorqueImpulse(mul(sub(mul(ax, up.y > 0.97 ? 0 : 9), mul(B.angvel(), 1.6)), R.mass * 1.5 * STEP), true); }
     // counts a flip once the robot has gone past its side
     if (up.y < -0.3 && !R.isOver) { R.isOver = true; R.over++; this.fx.push({ type: 'flip', robot: R }); } else if (up.y > 0.4) R.isOver = false;
   }
-  touching(p) { let hit = false; const c = this.world.getCollider(p.handles[0]); if (c) this.world.contactPairsWith(c, (o) => { if (!this.owner.has(o.handle)) this.world.contactPair(c, o, (m) => { for (let i = 0; i < m.numContacts(); i++) if (m.contactDist(i) < 0.02) hit = true; }); }); return hit; }
+  // does a wheel stand on the floor (or, with any, on whatever is not its own robot)?
+  touching(p, any = false) { let hit = false; const c = this.world.getCollider(p.handles[0]); if (c) this.world.contactPairsWith(c, (o) => { const w = this.owner.get(o.handle); if (!w || (any && w.piece.robot !== p.robot)) this.world.contactPair(c, o, (m) => { for (let i = 0; i < m.numContacts(); i++) if (m.contactDist(i) < 0.02) hit = true; }); }); return hit; }
 
   // ---------- stepping ----------
   step() {
@@ -159,25 +165,35 @@ export class Sim {
     if (own) E *= OWN_HIT;
     else if ([A, B].some((o) => o?.piece.robot?.movers.some((d) => d.piece === o.piece && (d.type === 'motor' ? d.on : d.kick && d.max > 1.4) && this.rate(d) > 8))) E *= 1.8; // help: a weapon at full swing bites harder than a shove
     const ha = A ? MATERIALS[A.mat].hard : 1.5, hb = B ? MATERIALS[B.mat].hard : 1.5;
-    if (A) this.hurt(A, (E * hb) / (ha + hb), J, pt, rel, dirty);
-    if (B) this.hurt(B, (E * ha) / (ha + hb), J, pt, rel, dirty);
+    if (A) this.hurt(A, (E * hb) / (ha + hb), J, pt, rel, dirty, !B);
+    if (B) this.hurt(B, (E * ha) / (ha + hb), J, pt, rel, dirty, !A);
     if (E > 40) this.fx.push({ type: 'hit', own, p: pt, e: E, soft: A?.mat === 'rubber' || B?.mat === 'rubber', robots: [A?.piece.robot, B?.piece.robot] });
   }
-  hurt({ piece: P, part, chunk }, E, J, pt, rel, dirty) {
+  hurt({ piece: P, part, chunk }, E, J, pt, rel, dirty, arena = false) {
     const R = P.robot;
-    if (!part) { const w = R?.wheels.find((q) => q.piece === P); if (w?.joint && (w.hp -= E * 0.25) <= 0) { this.unlink(w); this.free(P, 'Wheel'); this.unjam(R); } return; }
-    if (R) { R.hp = Math.max(0, R.hp - E * (part.vital ? 1 : 0.25)); R.health = R.hp / R.maxHp; if (!R.hp && !R.dead) { R.dead = true; this.fx.push({ type: 'dead', robot: R, p: pt }); } }
-    if (part.vital || !P.parts.includes(part)) return;
+    if (!part) { const w = R?.wheels.find((q) => q.piece === P); if (w?.joint && (w.hp -= E * (arena ? 0.12 : 0.25)) <= 0) { this.unlink(w); this.free(P, 'Wheel'); this.unjam(R); } return; }
+    if (!P.parts.includes(part)) return;
+    if (part.vital && !part.core) { const d = R?.movers.find((q) => q.piece === P && q.joint), base = d?.base.parts.find((q) => q.key === d.seat); if (base) this.hurt({ piece: d.base, part: base }, E, 0, pt, rel, dirty); return; } // the plate of a motor or hinge passes it on
+    if (part.core) { if (!R || R.dead) return; if (arena) E *= FALL; R.hp = Math.max(0, R.hp - E); R.health = R.hp / R.maxHp; part.wear = 1 - R.health; }
     const l = P.local(pt), M = MATERIALS[part.mat], dist = (c) => Math.hypot(c.c[0] - l.x, c.c[1] - l.y, c.c[2] - l.z), c = chunk && part.state.includes(chunk) ? chunk : part.state.reduce((a, b) => (dist(b) < dist(a) ? b : a));
-    if (part.extra === 1) E *= 1.6; // armour cracks before the frame gives up
+    if (part.extra === 1 && !part.core) E *= 1.6; // armour cracks before the frame gives up
     c.hp -= E; part.hurt += E;
     // dent: the chunk is pushed in the way it was hit, and its neighbours a little
     const into = rot(conj(P.body.rotation()), rel), s = len(into) || 1, in3 = [into.x / s, into.y / s, into.z / s], sign = Math.sign(in3[0] * (0 - c.c[0]) + in3[1] * (0.2 - c.c[1]) + in3[2] * (0 - c.c[2])) || 1;
-    const deep = Math.min(0.022, (0.022 * E) / (M.tough * part.extra)); for (const o of part.state) { const k = o === c ? 1 : 0.35 * Math.exp(-4 * Math.hypot(o.c[0] - c.c[0], o.c[1] - c.c[1], o.c[2] - c.c[2])); o.off = o.off.map((v, i) => clamp(v + in3[i] * sign * deep * k, -0.03, 0.03)); }
+    const most = part.core ? 0.045 : 0.03, deep = part.core ? Math.min(0.03, (0.12 * E) / R.maxHp) : Math.min(0.022, (0.022 * E) / (M.tough * part.extra)); for (const o of part.state) { const k = o === c ? 1 : 0.35 * Math.exp(-4 * Math.hypot(o.c[0] - c.c[0], o.c[1] - c.c[1], o.c[2] - c.c[2])); o.off = o.off.map((v, i) => clamp(v + in3[i] * sign * deep * k, -most, most)); }
     P.version = ++stamp;
-    if (P.kind === 'loose') { return; }
+    if (P.kind === 'loose') return;
+    if (part.core) { if (!R.hp) { R.dead = true; this.fx.push({ type: 'dead', robot: R, p: pt }); this.burst(R, l, rel); dirty.add(P); } return; }
     if (J > part.hold || (part.state.length <= part.full / 2 && c.hp <= 0)) { this.tear(P, part, rel); if (R) R.lost++; dirty.add(P); this.fx.push({ type: 'off', p: pt, name: part.name, robot: R }); return; }
     if (c.hp <= 0 && part.state.length > 1) { part.state.splice(part.state.indexOf(c), 1); this.shed(P, [{ ...part, state: [c] }], rel, true); dirty.add(P); this.fx.push({ type: 'chunk', p: pt }); }
+  }
+  // the core breaks: the side that was hit flies apart and takes along whatever is mounted there
+  burst(R, l, rel) {
+    const P = R.main, core = R.core, far = (c, q) => Math.hypot(c.c[0] - q.x, c.c[1] - q.y, c.c[2] - q.z), order = [...core.state].sort((a, b) => far(a, l) - far(b, l)), off = new Set(order.slice(0, Math.ceil(order.length / 2)));
+    const goes = (q) => off.has(core.state.reduce((a, b) => (far(b, q) < far(a, q) ? b : a))), mid = (p) => { const [x, y, z] = centre(p.poly); return v3(x, y, z); };
+    for (const p of P.parts.filter((q) => q.on === core.key && goes(mid(q)))) if (P.parts.includes(p)) this.tear(P, p, rel);
+    for (const w of R.wheels) if (w.joint && w.base === P && goes(w)) { this.unlink(w); this.free(w.piece, null); }
+    core.state = core.state.filter((c) => !off.has(c)); for (const c of off) this.shed(P, [{ ...core, core: false, state: [c] }], rel); this.unjam(R);
   }
   unlink(d) { if (d.joint) this.world.removeImpulseJoint(d.joint, true); d.joint = null; }
   // a part comes off together with everything that was mounted on it

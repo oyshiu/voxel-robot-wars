@@ -10,6 +10,7 @@ Browser game about building combat robots from stretchable parts and testing the
 - `shapes/`: the newest direction, robots from real shapes instead of cells; its own editor, physics and arena
   - `parts.js`: every part, how parts sit on each other, symmetry, ready-made weapons, example robots, saving
   - `geom.js`, `check.js`: solid shapes and cutting them into chunks; warnings about a robot and which of its moving parts can hit the robot itself
+  - A robot is out when its core (the frame) breaks, or after ten seconds without being able to drive. Core health: `coreHealth` in `materials.js`
   - `sim.js`, `arena.js`, `dummy.js`: physics, damage, the test arena and the crash dummy
   - `editor.js`, `view.js`, `main.js`, `index.html`: what you see
 - `v0/`: the first prototype, kept playable

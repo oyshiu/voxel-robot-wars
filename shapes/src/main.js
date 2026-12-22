@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { TYPES, WEAPONS, FRAMES, PAINTS, LIMIT, frameRobot, examples, restore, toDef, massOf, resolve, solidsOf, setParam, make, stamp, uid, isMover, weightOf } from './parts.js';
-import { MATERIALS } from './materials.js';
+import { MATERIALS, coreHealth } from './materials.js';
+import { volume } from './geom.js';
+import { COUNT } from './sim.js';
 import { dummy } from './dummy.js';
 import { inspect } from './check.js';
 import { Editor } from './editor.js';
@@ -78,6 +80,7 @@ function detail(i) {
   if (i.type === 'motor' || i.type === 'hinge') h += `<div class="f"><span>Key</span>${seg('key', Object.entries(KEYS), i.key)}</div>`;
   if (i.type === 'motor') h += slider('speed', 'Speed', i.speed, [0, 20, 100, 10], `${i.speed}%`) + `<div class="f"><span>Spins</span>${seg('rev', [[0, 'Left'], [1, 'Right']], +i.rev)}</div>`;
   if (i.type === 'hinge') h += slider('max', 'Swing', i.max, [0, 20, 180, 5], `${i.max}°`);
+  if (i.type === 'frame') h += `<p class="dim">This is the core. It takes ${(coreHealth(i.mat, solidsOf(i, I.T0).fixed.reduce((a, s) => a + volume(s.poly), 0)) / 1000).toFixed(1)} kJ of hits before the robot is out.</p>`;
   if (P) h += `<div class="power"><div><b>${(P.energy / 1000).toFixed(1)} kJ</b><span>hit energy</span></div><div><b>${P.time.toFixed(1)} s</b><span>to spin up</span></div><div><b>${P.tip.toFixed(0)} m/s</b><span>tip speed</span></div></div>`;
   if (!t.mass && i.type !== 'wheel') h += `<div class="mats">${Object.entries(MATERIALS).map(([k, M]) => `<button data-mat="${k}" class="${k === i.mat ? 'on' : ''}"><b>${M.name}</b><small>Weight<i><u style="width:${(M.density / 420) * 100}%"></u></i>Strength<i><u style="width:${Math.sqrt(M.tough / 1500) * 100}%"></u></i></small></button>`).join('')}</div>`;
   if (i.type !== 'motor' && i.type !== 'hinge') h += `<div class="paints" role="group" aria-label="Colour">${PAINTS.map((c, n) => `<button data-paint="${n}" class="${c === (i.paint ?? null) ? 'on' : ''}" aria-label="${c === null ? 'Plain' : `Colour ${n}`}" style="background:${c === null ? 'linear-gradient(135deg,#d9dce0 50%,#59606b 50%)' : `#${c.toString(16).padStart(6, '0')}`}"></button>`).join('')}</div>`;
@@ -140,7 +143,8 @@ $('mode').onclick = () => { arena.fights = !arena.fights; $('mode').textContent 
 const setSlow = (v) => { arena.slow = v; $('slow').textContent = v < 1 ? 'Slow motion' : 'Normal speed'; $('slow').classList.toggle('on', v < 1); }; $('slow').onclick = () => { setSlow(arena.slow < 1 ? 1 : 0.2); $('slow').blur(); }; $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').blur(); };
 for (const el of document.querySelectorAll('[data-hold]')) { const ks = () => (el.dataset.hold === 'fire' ? arena.me.movers.map((d) => d.bind) : [el.dataset.hold]); el.onpointerdown = (e) => { wake(); e.preventDefault(); el.setPointerCapture(e.pointerId); for (const k of ks()) arena.keys.add(k); }; el.onpointerup = el.onpointercancel = () => { for (const k of ks()) arena.keys.delete(k); }; }
 let hudT = 0; function hud(dt) {
-  if ((hudT -= dt) > 0) return; hudT = 0.12; const { me, foe, best } = arena, pct = (R) => Math.ceil(R.health * 100), side = (R, n) => { $(`${n}Name`).textContent = R.def.name; $(`${n}Pct`).textContent = R.dead ? 'Out' : `${pct(R)}%`; $(`${n}Bar`).style.width = `${pct(R)}%`; }; side(me, 'me'); side(foe, 'foe');
+  if ((hudT -= dt) > 0) return; hudT = 0.12; const { me, foe, best } = arena, pct = (R) => Math.ceil(R.health * 100), side = (R, n) => { $(`${n}Name`).textContent = R.def.name; $(`${n}Pct`).textContent = R.dead ? 'Out' : `Core ${pct(R)}%`; $(`${n}Bar`).style.width = `${pct(R)}%`; }; side(me, 'me'); side(foe, 'foe');
+  const down = [me, foe].find((R) => R.count > 0 && !R.dead), left = down && Math.max(1, Math.ceil(COUNT - down.count)); $('count').hidden = !down; if (down) { $('countN').textContent = left; $('countT').textContent = down === me ? `You can't move.${me.wheels.some((w) => w.joint) ? ' Hold X to roll back over' : ''}` : `${foe.def.name} can't move`; }
   const mo = me.movers.filter((d) => d.type === 'motor' && d.joint); $('stats').innerHTML = `${mo.length ? `<dt>Spinner</dt><dd>${mo.map((d) => Math.round(arena.sim.rate(d) * 9.55)).join(', ')} rpm</dd>` : ''}<dt>Flips</dt><dd>${best.flips}</dd><dt>Highest throw</dt><dd>${best.air.toFixed(1)} m</dd><dt>Hardest hit</dt><dd>${(best.hit / 1000).toFixed(1)} kJ</dd>`;
   if (hum) { const f = Math.max(0, ...mo.map((d) => arena.sim.rate(d))); hum.g.gain.setTargetAtTime(muted ? 0 : Math.min(0.05, f / 1100), ac.currentTime, 0.08); hum.o.frequency.setTargetAtTime(35 + f * 2.4, ac.currentTime, 0.08); }
 }

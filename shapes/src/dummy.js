@@ -3,8 +3,8 @@ import { prism, box, cone, place, flipX, bevel, shatter, volume } from './geom.j
 import { MATERIALS } from './materials.js';
 
 let seed = 1;
-// hold = impulse (kg m/s) in one hit that rips the whole part off its mounts; vital parts never come off
-const part = (name, mat, color, poly, { chunks = 6, hold = 330, bev = 0.012, vital = false, extra = 1, deco = [], on = 'Body' } = {}) => ({ name, mat, color, poly, look: bevel(poly, bev), chunks: shatter(poly, vital ? 1 : chunks, seed++), mass: volume(poly) * MATERIALS[mat].density, hold, vital, extra, deco, group: 0, key: name, on });
+// hold = impulse (kg m/s) in one hit that rips the whole part off its mounts; vital parts never come off; the core is what a robot lives on
+const part = (name, mat, color, poly, { chunks = 6, hold = 330, bev = 0.012, vital = false, core = false, extra = 1, deco = [], on = 'Body' } = {}) => ({ name, mat, color, poly, look: bevel(poly, bev), chunks: shatter(poly, chunks, seed++), mass: volume(poly) * MATERIALS[mat].density, hold, vital, core, extra, deco, group: 0, key: name, on });
 const both = (name, mat, color, poly, o = {}) => [part(`Left ${name}`, mat, color, poly, o), part(`Right ${name}`, mat, color, flipX(poly), { ...o, deco: (o.deco || []).map((d) => ({ ...d, poly: flipX(d.poly) })) })];
 const strip = (w, h, d, at, color, glow = false) => ({ poly: bevel(place(box(w, h, d), at), 0.004), color, glow });
 
@@ -17,7 +17,7 @@ export function dummy() {
     name: 'Crash dummy', glow: CYAN,
     movers: [],
     parts: [
-      part('Body', 'alu', DARK, hull, { vital: true, deco: [strip(0.5, 0.03, 0.012, { y: 0.29, z: 0.612, rx: -32 }, CYAN, true), strip(0.5, 0.03, 0.012, { y: 0.29, z: -0.612, rx: 32 }, CYAN, true)] }),
+      part('Body', 'alu', DARK, hull, { vital: true, core: true, chunks: 10, deco: [strip(0.5, 0.03, 0.012, { y: 0.29, z: 0.612, rx: -32 }, CYAN, true), strip(0.5, 0.03, 0.012, { y: 0.29, z: -0.612, rx: 32 }, CYAN, true)] }),
       ...both('side plate', 'alu', WHITE, side, { chunks: 7, hold: 260 }),
       ...both('mount', 'steel', GREY, prism([[-0.09, 0.29], [-0.09, 0.36], [0.09, 0.36], [0.09, 0.29]], 0.4, 0.64), { chunks: 1, hold: 900 }),
       part('Front bumper', 'plastic', YELLOW, prism([[0.64, 0.1], [0.64, 0.24], [0.74, 0.21], [0.74, 0.12]], -0.5, 0.5), { chunks: 7, hold: 300 }),

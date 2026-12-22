@@ -1,6 +1,6 @@
 // Turns the shaped parts into meshes and builds the arena around them.
 import * as THREE from 'three';
-import { bevel, cone, place, box, normalOf } from './geom.js';
+import { bevel, centre, cone, place, box, normalOf } from './geom.js';
 import { MATERIALS } from './materials.js';
 import { HALF } from './sim.js';
 
@@ -16,14 +16,23 @@ const looksOf = new WeakMap();
 export const look = (poly) => { if (!looksOf.has(poly)) looksOf.set(poly, bevel(poly, 0.008)); return looksOf.get(poly); };
 const lines = new WeakMap();
 export function outline(poly) { if (!lines.has(poly)) { const pos = []; for (const f of poly) f.forEach((p, i) => pos.push(...p, ...f[(i + 1) % f.length])); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lines.set(poly, g); } return lines.get(poly); }
-const chunkLook = (c) => (c.look ||= bevel(c.poly, 0.007));
+const chunkLook = (c, b = 0.007) => ((c.looks ||= {})[b] ||= bevel(c.poly, b));
+const inner = (p) => { if (!p.inner) { const c = centre(p.poly); p.inner = p.poly.map((f) => f.map((q) => q.map((v, i) => c[i] + (v - c[i]) * 0.93))); } return p.inner; };
+const shade = (color, k) => new THREE.Color(color).multiplyScalar(k).getHex();
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 export function partMeshes(p, dead) {
   const g = new THREE.Group(), m = material(p.mat, p.color), whole = p.state.length === p.full;
-  if (whole && p.hurt < MATERIALS[p.mat].tough * p.extra * 0.3) g.add(mesh(geometry(p.look), m));
+  if (p.core && p.wear > 0.04) coreMeshes(g, p, dead);
+  else if (whole && (p.core || p.hurt < MATERIALS[p.mat].tough * p.extra * 0.3)) g.add(mesh(geometry(p.look), m));
   else for (const c of p.state) { const o = mesh(geometry(chunkLook(c)), m); o.position.set(...c.off); g.add(o); }
   if (whole) for (const d of p.deco) g.add(mesh(geometry(d.poly), d.glow ? glow(d.color, dead) : material('plastic', d.color)));
   return g;
+}
+// The core shows how badly it is hurt: first dents, then dark cracks that widen, and at the end it glows from inside
+function coreMeshes(g, p, dead) {
+  const w = p.wear, wide = w < 0.3 ? 0.002 : w < 0.6 ? 0.007 : 0.013, m = material(p.mat, shade(p.color, w < 0.3 ? 1 : w < 0.6 ? 0.8 : 0.6));
+  for (const c of p.state) { const o = mesh(geometry(chunkLook(c, wide)), m); o.position.set(...c.off); g.add(o); }
+  if (p.state.length === p.full) { const o = new THREE.Mesh(geometry(inner(p)), w > 0.7 && !dead ? glow(0xff5a1a, false) : material('plastic', 0x0c0d0f)); g.add(o); }
 }
 const wheels = new Map();
 export function wheelMesh(w, color) {

@@ -11,7 +11,7 @@ const D = Math.PI / 180;
 const len = (v, a, b, s = 0.05) => [v, a, b, s];
 export const TYPES = {
   frame: {
-    name: 'Frame', mat: 'alu', color: 0x3a3f47, fill: 1, chunks: 1, vital: true,
+    name: 'Frame', mat: 'alu', color: 0x3a3f47, fill: 1, chunks: 10, vital: true, core: true,
     params: { w: len(0.8, 0.5, 1.4), l: len(1.2, 0.6, 1.8), h: len(0.22, 0.12, 0.5, 0.02), front: len(0.2, 0, 0.6), back: len(0.05, 0, 0.4) },
     labels: { w: 'Width', l: 'Length', h: 'Height', front: 'Front slope', back: 'Back slope' },
     solids: (p) => [{ poly: prism([[-p.l / 2, 0], [p.l / 2, 0], [p.l / 2, p.h * 0.35], [p.l / 2 - p.front, p.h], [-p.l / 2 + p.back, p.h], [-p.l / 2, p.h * 0.35]], -p.w / 2, p.w / 2) }],
@@ -201,7 +201,7 @@ export function toDef(r, glow = 0xe7b416, checked = {}) {
     const { item, T0, key } = I, t = TYPES[item.type], group = I.group?.key || 0;
     if (item.type === 'wheel') { const [x, y, z] = hub(I); def.wheels.push({ x, y, z, r: item.p.r, w: item.p.w, mass: weightOf(item), on: I.on, color: item.paint ?? t.color, key, group }); continue; }
     const S = solidsOf(item, T0), m = weightOf(item, T0), vol = S.fixed.reduce((a, s) => a + volume(s.poly), 0);
-    const add = (s, i, g, mass, extra = {}) => { const poly = transform(s.poly, T0), mat = s.mat || item.mat; def.parts.push({ name: s.name || t.name, mat, color: s.mat ? s.color : item.paint ?? s.color ?? t.color, poly, look: bevel(poly, 0.008), chunks: shatter(poly, t.vital ? 1 : s.name ? 1 : t.chunks, n++), mass, hold: HOLD[mat] * (t.strong || 3), vital: !!t.vital, extra: t.extra || 1, deco: [], group: g, key: i ? `${key}/${i}` : key, on: i ? key : I.on, ...extra }); };
+    const add = (s, i, g, mass, extra = {}) => { const poly = transform(s.poly, T0), mat = s.mat || item.mat; def.parts.push({ name: s.name || t.name, mat, color: s.mat ? s.color : item.paint ?? s.color ?? t.color, poly, look: bevel(poly, 0.008), chunks: shatter(poly, s.name ? 1 : t.chunks, n++), mass, hold: HOLD[mat] * (t.strong || 3), vital: !!t.vital, core: !!t.core, extra: t.extra || 1, deco: [], group: g, key: i ? `${key}/${i}` : key, on: i ? key : I.on, ...extra }); };
     S.fixed.forEach((s, i) => add(s, i, group, t.mass ? (m * 0.8 * volume(s.poly)) / vol : partMass(item, s)));
     if (t.axis) {
       S.plate.forEach((s, i) => add(s, `p${i}`, key, (m * 0.2) / S.plate.length, { vital: true, on: null }));
