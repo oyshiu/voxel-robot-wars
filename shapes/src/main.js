@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { TYPES, WEAPONS, FRAMES, PAINTS, LIMIT, frameRobot, examples, print, restore, toDef, massOf, resolve, solidsOf, setParam, make, stamp, uid, isMover, weightOf } from './parts.js';
+import { TYPES, KEYS, WEAPONS, FRAMES, PAINTS, LIMIT, frameRobot, examples, print, restore, toDef, massOf, resolve, solidsOf, setParam, make, stamp, uid, isMover, weightOf } from './parts.js';
 import { MATERIALS, coreHealth } from './materials.js';
 import { volume } from './geom.js';
 import { COUNT } from './sim.js';
 import { dummy } from './dummy.js';
 import { inspect } from './check.js';
 import { Editor } from './editor.js';
+import { pack, unpack } from './share.js';
 import { Arena } from './arena.js';
 import { geometry, look, material, wheelMesh } from './view.js';
 
@@ -57,7 +58,6 @@ function sound(e) {
 
 // ---------- editor panels ----------
 let toastT; const toast = (t) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 2600); };
-const KEYS = { Space: 'Space', KeyE: 'E', KeyQ: 'Q', KeyG: 'G' };
 const kindKey = (p) => (p?.weapon ? `w:${p.weapon}` : p?.list ? `l:${p.id}` : p?.type);
 function palette() {
   const tile = (k, name, img, x = '') => `<div class="tile"><button data-kind="${k}"><img src="${img}" alt="" draggable="false">${esc(name)}</button>${x}</div>`, cat = (c) => Object.entries(TYPES).filter(([, t]) => t.cat === c).map(([k, t]) => tile(k, t.name, picture([k === 'wedge' ? make(k, { floor: false }) : make(k)], k))).join('');
@@ -124,6 +124,17 @@ const go = (n) => { current = n; ed.set(robots[current]); };
 $('pick').onchange = (e) => go(+e.target.value); $('name').oninput = (e) => { robots[current].name = e.target.value || 'Robot'; save(); }; $('name').onchange = () => panels();
 $('new').onclick = () => { $('start').hidden = false; $('start').querySelector('button').focus(); }; $('start').onclick = (e) => { const b = e.target.closest('button'); if (e.target === $('start') || b?.dataset.close) { $('start').hidden = true; return; } if (!b) return; $('start').hidden = true; robots.push(frameRobot(b.dataset.frame, `Robot ${robots.length + 1}`)); go(robots.length - 1); ed.select(robots[current].items[0].id); toast('It already drives. Reshape it, then add a weapon.'); };
 $('copy').onclick = () => { const r = restore(JSON.parse(JSON.stringify(robots[current]))); r.id = uid(); r.name = `${r.name} copy`.slice(0, 24); robots.push(r); go(robots.length - 1); };
+// sharing: robots as a text code, because the page cannot save files
+let what = 'one'; const shut = () => { $('swap').hidden = true; $('share').focus(); };
+async function code() { for (const b of $('swap').querySelectorAll('[data-what]')) { b.classList.toggle('on', b.dataset.what === what); b.setAttribute('aria-pressed', b.dataset.what === what); } $('code').value = await pack(what === 'one' ? [robots[current]] : robots); }
+$('share').onclick = () => { what = 'one'; $('paste').value = $('pastemsg').textContent = ''; $('swap').hidden = false; code(); $('copycode').focus(); };
+$('swap').onclick = (e) => { const b = e.target.closest('button'); if (e.target === $('swap') || b?.dataset.close) shut(); else if (b?.dataset.what) { what = b.dataset.what; code(); } }; $('code').onfocus = () => $('code').select();
+$('copycode').onclick = async () => { try { await navigator.clipboard.writeText($('code').value); toast('Code copied'); } catch { $('code').focus(); $('code').select(); toast('Press Ctrl or Cmd and C to copy the code'); } };
+$('addcode').onclick = async () => {
+  if (!$('paste').value.trim()) { $('pastemsg').textContent = 'Paste a robot code first.'; return; }
+  try { const list = await unpack($('paste').value); for (const r of list) { const base = r.name.replace(/ \d+$/, ''); for (let n = 2; robots.some((q) => q.name === r.name); n++) r.name = `${base.slice(0, 21)} ${n}`; robots.push(r); } shut(); go(robots.length - list.length); toast(list.length > 1 ? `${list.length} robots added` : `${list[0].name} added. You can also pick it as a target.`); }
+  catch { $('pastemsg').textContent = 'That is not a complete robot code. Copy all of it, from ROBOT to the end.'; }
+};
 let gone = null; $('del').onclick = () => { gone = [current, robots.splice(current, 1)[0]]; if (!robots.length) robots.push(frameRobot('low')); go(Math.min(current, robots.length - 1)); $('back2').hidden = false; clearTimeout(gone.t); setTimeout(() => { $('back2').hidden = true; }, 8000); }; $('back2').onclick = () => { robots.splice(gone[0], 0, gone[1]); go(gone[0]); $('back2').hidden = true; };
 $('undo').onclick = () => ed.undo(); $('redo').onclick = () => ed.redo(); $('sym').onclick = () => { ed.symmetry = !ed.symmetry; ed.cache = null; panels(); };
 $('views').onclick = (e) => { const v = { angle: [0.7, 0.42], front: [0, 0.12], side: [Math.PI / 2, 0.12], top: [0, 1.5] }[e.target.dataset.view]; if (v) [orbit.yaw, orbit.pitch] = v; };
@@ -152,9 +163,10 @@ let hudT = 0; function hud(dt) {
 
 // ---------- keys ----------
 addEventListener('keydown', (e) => {
-  wake(); const typing = e.target.matches?.('input[type=text],select'); if (typing) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
+  wake(); const typing = e.target.matches?.('input[type=text],select,textarea'); if (typing) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
   if (mode === 'arena') { if (e.metaKey || e.ctrlKey) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) { e.preventDefault(); document.activeElement?.blur?.(); } if (!e.repeat) { if (e.code === 'KeyR') arena.again(); if (e.code === 'KeyT') setSlow(arena.slow < 1 ? 1 : 0.2); if (e.code === 'Escape') { toEditor(); return; } } arena.keys.add(e.code); return; }
   if (mode !== 'editor') return; const mod = e.metaKey || e.ctrlKey; if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); return; } if (mod && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; } if (mod) return;
+  if (!$('swap').hidden) { if (e.code === 'Escape') shut(); return; }
   if (e.code === 'Escape') { if (!$('start').hidden) $('start').hidden = true; else ed.cancel(); } if (!$('start').hidden) return;
   if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); ed.remove(); } if (e.code === 'KeyR') { if (ed.placing) { ed.turn = (ed.turn + 45) % 360; if (ed.mouse) ed.hoverPlace(); } else if (ed.selected && TYPES[ed.selected.type].spin) ed.tweak((i) => { i.spin = (((i.spin || 0) + 45 + 180) % 360) - 180; }); } if (e.code === 'KeyM') $('sym').click();
 });

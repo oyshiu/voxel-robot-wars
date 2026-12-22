@@ -1,6 +1,6 @@
 // Physics and damage for shaped robots. Runs without a screen.
 import { MATERIALS, coreHealth } from './materials.js';
-import { pointsOf, centre, volume } from './geom.js';
+import { pointsOf, centre, volume, random } from './geom.js';
 
 export const STEP = 1 / 120, HALF = 9;
 export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
@@ -65,7 +65,8 @@ class Piece {
 }
 
 export class Sim {
-  constructor(RAPIER, tune = {}) {
+  constructor(RAPIER, tune = {}, seed = Date.now()) { // the same seed gives the same fight
+    this.random = random(seed);
     Object.assign(this, { R: RAPIER, tune: { ...TUNE, ...tune }, owner: new Map(), pieces: new Set(), robots: [], fx: [], time: 0 });
     this.world = new RAPIER.World({ x: 0, y: -9.81 * this.tune.gravity, z: 0 }); this.world.timestep = STEP; this.world.numSolverIterations = 8;
     this.queue = new RAPIER.EventQueue(true); this.hooks = { filterContactPair: (a, b) => (this.collides(this.owner.get(a), this.owner.get(b)) ? RAPIER.SolverFlags.COMPUTE_IMPULSE : null), filterIntersectionPair: () => true };
@@ -219,7 +220,7 @@ export class Sim {
   // turns parts into a loose body that keeps moving the way it was
   shed(P, parts, rel, small = false) {
     const n = this.track(new Piece(this, null, 'loose', parts)); n.from = P.robot || P.from; n.small = small; n.spawn(P.body.translation(), P.body.rotation());
-    const r = () => Math.random() - 0.5, v = P.velAt(n.body.worldCom()); n.body.setLinvel(v3(v.x + rel.x * 0.1 + r() * 2, v.y + 1 + Math.random() * 1.5, v.z + rel.z * 0.1 + r() * 2), true); n.body.setAngvel(add(P.w, v3(r() * 8, r() * 8, r() * 8)), true); n.p0 = P.p0; n.q0 = P.q0;
+    const r = () => this.random() - 0.5, v = P.velAt(n.body.worldCom()); n.body.setLinvel(v3(v.x + rel.x * 0.1 + r() * 2, v.y + 1 + this.random() * 1.5, v.z + rel.z * 0.1 + r() * 2), true); n.body.setAngvel(add(P.w, v3(r() * 8, r() * 8, r() * 8)), true); n.p0 = P.p0; n.q0 = P.q0;
   }
   free(P, name) {
     const R = P.robot; if (!R) return; P.from = R; R.pieces.delete(P); P.robot = null; P.kind = 'loose'; for (const h of P.handles) this.world.getCollider(h)?.setCollisionGroups(P.groups());
