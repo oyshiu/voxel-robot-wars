@@ -6,6 +6,7 @@ import { WEAPONS, massOf, resolve, solidsOf } from './parts.js';
 import { coreHealth } from './materials.js';
 import { volume, random } from './geom.js';
 import { now, spent, WINS, ROUNDS, TEAM } from './match.js';
+import { needsOfStock } from './pieces.js';
 
 // the kind of weapon a robot has, or null for one that only drives
 const byAct = { grab: 'Grabber', crush: 'Crusher', flip: 'Flipper' };
@@ -32,9 +33,14 @@ export function chance(a, b, arena = null) {
 }
 
 // three robots that together have an answer to most others, different every time
-export function bringTeam(rnd = Math.random, arena = null) {
-  const all = roster.map((q) => stock(q.id)), pool = all.filter((_, i) => !roster[i].silly), odds = pool.map((a) => all.map((b) => (a.id === b.id ? 0.5 : chance(a, b, arena))));
-  const draw = () => { const left = pool.map((_, i) => i), out = []; while (out.length < TEAM) { const i = left.splice(Math.floor(rnd() * left.length), 1)[0]; if (!out.some((j) => kindOf(pool[j]) === kindOf(pool[i]))) out.push(i); } return out; };
+// owned: the pieces the player has; the computer then keeps to those, so a new player meets starter robots. guest: it also brings one robot with one piece more
+export function bringTeam(rnd = Math.random, arena = null, { owned = null, guest = false } = {}) {
+  const extra = (r) => (owned ? needsOfStock(r.id).filter((p) => !owned.includes(p)).length : 0), most = guest ? 1 : 0;
+  const all = roster.map((q) => stock(q.id)), pool = all.filter((r, i) => !roster[i].silly && extra(r) <= most), guests = pool.filter(extra).length > 0, odds = pool.map((a) => all.map((b) => (a.id === b.id ? 0.5 : chance(a, b, arena))));
+  const draw = () => {
+    const left = pool.map((_, i) => i), out = [], fits = (i) => (!extra(pool[i]) || !out.some((j) => extra(pool[j]))) && !out.some((j) => kindOf(pool[j]) === kindOf(pool[i])); if (guests) { const g = left.filter((i) => extra(pool[i])); out.push(g[Math.floor(rnd() * g.length)]); }
+    while (out.length < TEAM) { const i = left.splice(Math.floor(rnd() * left.length), 1)[0]; if (fits(i)) out.push(i); } return out;
+  };
   const cover = (t) => mean(roster.map((_, j) => Math.max(...t.map((i) => odds[i][j]))));
   return Array.from({ length: 6 }, draw).sort((a, b) => cover(b) - cover(a))[0].map((i) => pool[i]); // the best of a few, not the best there is
 }

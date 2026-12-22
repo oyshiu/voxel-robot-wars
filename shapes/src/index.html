@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot Shape Workshop</title>
-<meta name="claude:search" content="A browser game prototype for building low-poly combat robots and testing them with real physics. Start from a frame that drives, add ready-made weapons such as a lifter, hammer, spinning bar or saw, then stretch, tilt and drag wedges, plates, spikes and discs onto any surface. Fight a crash dummy or your own robots; parts dent, crack and tear off. Play a 3-round match against the computer with picks and counter-picks. Build your own arena with pits, floor flippers, spikes, flames and saws. Dark workshop look with grey robots, orange arrows and blue rings.">
+<meta name="claude:search" content="A browser game prototype for building low-poly combat robots and testing them with real physics. Start from a frame that drives, add ready-made weapons such as a lifter, hammer, spinning bar or saw, then stretch, tilt and drag wedges, plates, spikes and discs onto any surface. Fight a crash dummy or your own robots; parts dent, crack and tear off. Play a 3-round match against the computer with picks and counter-picks, and earn new pieces for your robots. Build your own arena with pits, floor flippers, spikes, flames and saws. Dark workshop look with grey robots, orange arrows and blue rings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -33,7 +33,7 @@ h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font
 .sl{display:grid;grid-template-columns:1fr auto;color:var(--dim);font-size:14px}.sl output{color:var(--ink)}.sl input{grid-column:1/-1}
 .seg{display:flex;flex:1}.seg button{flex:1;border-radius:0;padding:4px 5px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button+button{margin-left:-1px}.f{display:flex;align-items:center;gap:8px}.f>span{flex:0 0 48px;color:var(--dim)}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:5px}.power{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.power b{display:block;font-size:17px;line-height:1.15}.power span{color:var(--dim);font-size:13px}
-#issues{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:14px}#issues li{background:#472019;color:#ffd9d1;border-radius:6px;padding:6px 8px}#issues:empty{display:none}
+#needs:empty{display:none}.lock::before{content:'';position:absolute;left:5px;top:9px;width:11px;height:8px;border-radius:2px;background:#e9c65a}.lock::after{content:'';position:absolute;left:7px;top:4px;width:7px;height:8px;border:2px solid #e9c65a;border-bottom:0;border-radius:4px 4px 0 0}#issues{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:14px}#issues li{background:#472019;color:#ffd9d1;border-radius:6px;padding:6px 8px}#issues:empty{display:none}
 #bottom,#mBottom{bottom:10px;left:242px;right:10px;gap:10px;align-items:center;justify-content:space-between;pointer-events:none;flex-wrap:wrap}#bottom>*,#mBottom>*{pointer-events:auto;background:var(--p);border-radius:8px;padding:7px 10px}#hint,#mHint{font-size:16px;font-weight:600}#views{display:flex;gap:4px}#views button{min-height:32px}
 #tip{position:fixed;left:0;top:0;z-index:5;background:#0e0f11;border-radius:5px;padding:3px 8px;font-size:14px;pointer-events:none;white-space:nowrap}
 #count{position:fixed;z-index:5;left:50%;top:120px;transform:translateX(-50%);display:grid;justify-items:center;text-align:center;text-shadow:0 2px 8px #000;pointer-events:none;font-weight:600}#count b{font-size:76px;line-height:1;color:var(--y)}#count[hidden],body:not([data-mode=arena]) #count{display:none}
@@ -58,7 +58,7 @@ h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font
   <button id="undo">Undo</button><button id="redo" class="opt2">Redo</button><button id="sym" title="Put side parts on both sides (M)">Symmetry</button><div id="massBox"><span id="mass"></span><i><u id="massBar"></u></i></div><button id="test" class="primary">Test robot</button>
 </header>
 <aside id="left" class="side ui e" aria-label="Parts"></aside>
-<aside id="right" class="side ui e" aria-label="Selected part"><ul id="issues"></ul><div id="detail"></div></aside>
+<aside id="right" class="side ui e" aria-label="Selected part"><ul id="issues"></ul><p id="needs" class="dim"></p><div id="detail"></div></aside>
 <div id="bottom" class="ui e"><p id="hint" aria-live="polite"></p><div id="views"><button data-view="angle">Angle</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button></div></div>
 <div id="swap" class="swap" hidden><section role="dialog" aria-label="Share robots"><h1>Share robots</h1>
   <div class="f two"><button data-what="one">This robot</button><button data-what="all">All my robots</button></div>

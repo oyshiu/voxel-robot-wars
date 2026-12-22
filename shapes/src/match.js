@@ -4,6 +4,7 @@
 import { inspect } from './check.js';
 import { LIMIT, rolls } from './parts.js';
 import { COUNT } from './sim.js';
+import { needsOf } from './pieces.js';
 
 export const TEAM = 3, ROUNDS = 3, WINS = 2;
 export const TIME = 90; // seconds a round lasts before it goes to points
@@ -16,10 +17,10 @@ export function unfit(robot) {
   return c.list.filter((i) => rolls(i.item)).length < 2 ? `${robot.name} cannot drive` : null;
 }
 
-// teams: [{ name, robots }, { name, robots }]. arena: one with traps, or null
-export function newMatch(teams, { arena = null, seed = Math.floor(Math.random() * 1e9) } = {}) {
+// teams: [{ name, robots }, { name, robots }]. arena: one with traps, or null. practice: nothing to earn, so any robot may enter
+export function newMatch(teams, { arena = null, seed = Math.floor(Math.random() * 1e9), practice = false } = {}) {
   for (const t of teams) if (t.robots.length !== TEAM || new Set(t.robots.map((r) => r.id)).size !== TEAM) throw new Error(`a team is ${TEAM} different robots`);
-  const m = { v: 1, id: `m${seed.toString(36)}`, seed, arena, sides: JSON.parse(JSON.stringify(teams.map(({ name, robots }) => ({ name, robots })))), rounds: [], winner: null, left: null };
+  const m = { v: 1, id: `m${seed.toString(36)}`, seed, arena, practice, sides: JSON.parse(JSON.stringify(teams.map(({ name, robots }) => ({ name, robots })))), rounds: [], winner: null, left: null };
   open(m); return m;
 }
 function open(m) { const n = m.rounds.length; m.rounds.push({ first: (m.seed + n) % 2, secret: n === ROUNDS - 1, picks: [null, null], result: null }); }
@@ -67,8 +68,8 @@ export function judge(A, B, time, limit = TIME) {
 
 // What a finished match hands on, for example to give out pieces
 export const summary = (m) => ({
-  id: m.id, arena: m.arena && { id: m.arena.id, name: m.arena.name }, winner: m.winner, left: m.left, score: score(m),
-  sides: m.sides.map((s) => ({ name: s.name, robots: s.robots.map(({ id, name }) => ({ id, name })) })),
+  id: m.id, practice: m.practice, arena: m.arena && { id: m.arena.id, name: m.arena.name }, winner: m.winner, left: m.left, score: score(m),
+  sides: m.sides.map((s) => ({ name: s.name, robots: s.robots.map((r) => ({ id: r.id, name: r.name, pieces: needsOf(r) })) })),
   rounds: m.rounds.filter((r) => r.result).map((r) => ({ first: r.secret ? null : r.first, robots: r.picks, ...r.result })),
 });
 
