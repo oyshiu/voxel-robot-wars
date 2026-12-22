@@ -24,7 +24,7 @@ let mode = 'loading', ed, arena, bots, mk, bout, bag; // bag: the pieces the pla
 
 // ---------- saving ----------
 const STORE = 'vrw-shapes'; let robots = [], current = 0, lib = [], target = 'dummy', seen = false;
-const OLD = [513179579, 3506936655, 2802609179, 3242542239]; // earlier versions of Whirl, Knocker and Buzz: swapped for the new ones, but only if nobody changed them
+const OLD = [513179579, 3506936655, 2802609179, 3242542239, 3386862408]; // earlier versions of Whirl, Knocker and Buzz: swapped for the new ones, but only if nobody changed them
 function load() { try { const o = JSON.parse(localStorage.getItem(STORE)); robots = (o?.robots || []).map(restore).filter(Boolean); lib = (o?.lib || []).filter((l) => Array.isArray(l?.list) && l.list.every((i) => TYPES[i.type])); current = o?.current || 0; target = o?.target || 'dummy'; seen = robots.length > 0; } catch { /* storage may be blocked */ } if (!robots.length) robots = examples(); else robots = robots.map((r) => (OLD.includes(print(r)) && examples().find((e) => e.id === r.id)) || r); current = Math.max(0, Math.min(current, robots.length - 1)); }
 const saved = { read: () => localStorage.getItem('vrw-pieces'), write: (t) => localStorage.setItem('vrw-pieces', t) };
 const saveNow = () => { try { localStorage.setItem(STORE, JSON.stringify({ robots, current, lib, target })); } catch { /* storage may be blocked */ } }; let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }; addEventListener('pagehide', saveNow);

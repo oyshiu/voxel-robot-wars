@@ -217,12 +217,11 @@ export class Sim {
     const trap = A?.trap || B?.trap; if (trap) { E = Math.min(E * trap.bite, trap.most); J = Math.min(J, trap.pull); }
     const weapon = (o) => o?.piece.robot?.movers.find((d) => d.piece === o.piece && (d.type === 'motor' ? d.on : d.fresh)), wa = weapon(A), wb = weapon(B), over = (d) => d && d.type === 'hinge' && d.act !== 'flip' && d.max > 1.4, punch = (d) => d?.type === 'slide' && d.fast > 3, cuts = (d) => punch(d) || (d && (d.type === 'motor' || over(d)) && d.fast > 8); // fast: the speed before this hit, which can stop a heavy bar dead
     if (!own) { if ([wa, wb].some((d) => over(d) && d.fast > 8)) E = Math.min(E * SWING, SMASH); else if (punch(wa) || punch(wb)) E = Math.min(E * PUNCH, SMASH); else if ([wa, wb].some((d) => d?.type === 'hinge' && !over(d))) E *= THROW; else if (!wa && !wb && A?.piece.robot && B?.piece.robot) E *= RAM; }
-    if (!own && A?.piece.robot && B?.piece.robot) for (const d of [wa, wb]) if (d && d.type !== 'motor') { E = Math.min(E, SMASH - (d.spent || 0)); d.spent = (d.spent || 0) + E; if (E <= 0) return; }
+    if (!own && A?.piece.robot && B?.piece.robot) for (const d of [wa, wb]) if (over(d) || punch(d)) { E = Math.min(E, SMASH - (d.spent || 0)); d.spent = (d.spent || 0) + E; if (E <= 0) return; }
     for (const [o, d] of [[A, wa], [B, wb]]) if (d?.type === 'motor') o.piece.robot.brace = 0.5;
     if (!own) for (const [d, q] of [[wa, B], [wb, A]]) if (q?.piece.robot) this.toss(d, q.piece.robot, punch(d), E);
-    const wear = (o, mine, theirs) => (own || !o?.part || o.part.core ? 1 : theirs ? (cuts(theirs) ? CHEW : 1) : mine ? EDGE : 1);
+    const wear = (o, mine, theirs) => (!own && o?.part?.core && theirs?.type === 'motor' ? CUT : own || !o?.part || o.part.core ? 1 : theirs ? (cuts(theirs) ? CHEW : 1) : mine ? EDGE : 1);
     const ha = A ? MATERIALS[A.mat].hard : 1.5, hb = B ? MATERIALS[B.mat].hard : 1.5;
-    if (!own && [[A, wb], [B, wa]].some(([o, d]) => o?.part?.core && d?.type === 'motor')) E *= CUT;
     if (A) this.hurt(A, (wear(A, wa, wb) * E * hb) / (ha + hb), J, pt, rel, dirty, !B);
     if (B) this.hurt(B, (wear(B, wb, wa) * E * ha) / (ha + hb), J, pt, rel, dirty, !A);
     if (!own) { this.shake(A, wa, wb, (E * hb) / (ha + hb), pt, rel, dirty, cuts(wb)); this.shake(B, wb, wa, (E * ha) / (ha + hb), pt, rel, dirty, cuts(wa)); }
