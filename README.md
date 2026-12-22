@@ -36,6 +36,7 @@ Browser game about building combat robots from stretchable parts and testing the
 - `npm run matchups` fights the ready-built robots and writes `matchups.js`. Run it after tuning robots or weapons, or the computer picks by old results.
 - `npm run speed` measures one heavy fight against a budget for a mid-range phone. Add `-- --page` after a build to also count what there is to draw. Add `-- --traps` for an arena full of traps. Run it after changing the physics or the look.
 - `npm run hits` checks that what you see is what happens: weapons drawn inside the other robot without a hit, how deep they get, and hits where nothing touches. Add `-- --examples` for the example robots.
+- `npm run online` checks what online play needs: the same fight has to end exactly the same in Node and in Chromium, and two copies that only send each other their controls over a bad connection have to stay the same. Run it after changing the physics. Add `-- --as-is` to use the browser's own `Math`, which shows why `tools/samemath.js` is needed. `tools/lockstep.js` is the trial version of the connection rules.
 
 ## Tuning
 
