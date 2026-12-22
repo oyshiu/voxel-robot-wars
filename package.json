@@ -8,7 +8,8 @@
     "test": "node --test test/*.test.js",
     "build:shapes": "node build.mjs shapes",
     "fights": "node tools/fights.mjs",
-    "speed": "node tools/speed.mjs"
+    "speed": "node tools/speed.mjs",
+    "hits": "node tools/hits.mjs"
   },
   "keywords": [],
   "author": "",

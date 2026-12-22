@@ -27,6 +27,7 @@ Browser game about building combat robots from stretchable parts and testing the
 - `npm test` runs the checks.
 - `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Run both after adding or changing a part.
 - `npm run speed` measures one heavy fight against a budget for a mid-range phone. Add `-- --page` after a build to also count what there is to draw. Run it after changing the physics or the look.
+- `npm run hits` checks that what you see is what happens: weapons drawn inside the other robot without a hit, how deep they get, and hits where nothing touches. Add `-- --examples` for the example robots.
 
 ## Tuning
 

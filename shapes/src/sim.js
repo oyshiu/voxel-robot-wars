@@ -6,6 +6,7 @@ export const STEP = 1 / 120, HALF = 9;
 export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
 const G_ENV = 1, G_LOOSE = 2, G_BIT = 4;
 export const COUNT = 10; // seconds a robot may lie there without being able to drive
+const AHEAD = 0.3; // metres the physics looks ahead of fast things, more than a blade tip moves in one step, so weapons stop at the surface instead of inside
 const ROLL = 5; // how hard a robot can push itself off its back: enough for one that lies on something tall or round, not for a flat one
 // Damage help, tuned with test fights between the example robots so that no kind of weapon wins almost every time
 const SCRAPE = 0.12; // a fast blade that only slides along bites this much
@@ -161,7 +162,10 @@ export class Sim {
     this.world.gravity = { x: 0, y: -9.81 * this.tune.gravity, z: 0 }; this.time += STEP;
     for (const R of this.robots) this.control(R);
     for (const p of this.pieces) p.remember();
-    for (const R of this.robots) for (const d of R.movers) if (d.joint) d.fast = Math.max(this.rate(d), (d.fresh && d.fast) || 0); // the best speed of this swing, before the hit slows it down
+    for (const R of this.robots) for (const d of R.movers) if (d.joint) {
+      const rate = this.rate(d), quick = rate * d.radius > 5; d.fast = Math.max(rate, (d.fresh && d.fast) || 0); // the best speed of this swing, before the hit slows it down
+      if (quick !== !!d.quick) { d.quick = quick; d.piece.body.enableCcd(!quick); d.piece.body.setSoftCcdPrediction(quick ? AHEAD : 0); }
+    }
     this.world.step(this.queue, this.hooks);
     const hits = []; this.queue.drainContactForceEvents((e) => hits.push([e.collider1(), e.collider2(), e.totalForceMagnitude() * STEP]));
     const dirty = new Set(); for (const h of hits) this.impact(h, dirty);
