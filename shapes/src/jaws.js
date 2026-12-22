@@ -3,7 +3,7 @@ import { STEP } from './sim.js';
 
 const HOLD = { grab: 6, crush: 4 }; // seconds a jaw can hold on before it has to open again
 const REST = 1.2; // how long it then stays open
-const BITE = 130, EVERY = 0.3; // damage energy of each bite of a crusher, and the seconds between them
+const BITE = 165, EVERY = 0.3; // damage energy of each bite of a crusher, and the seconds between them
 const DEEPER = 0.25; // each next bite without letting go is this much stronger
 const THROUGH = 2.5; // the point goes through armour more easily than through a core
 const AIR = 0.03; // a bite needs something this close to the point

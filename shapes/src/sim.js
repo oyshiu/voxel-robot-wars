@@ -28,7 +28,7 @@ const TRACK = 0.8; // tracks push harder than wheels but run slower
 const CHEW = 3; // weapons cut through armour and other weapons faster than through a core
 const EDGE = 0.4; // a running weapon wears down this much from its own hits
 const FALL = 0.2; // help: the core takes less from landing on the floor or hitting a wall than from a weapon
-const LAND = 0.7, AIRTIME = 1.6, LANDING = { swing: 230, flip: 400, grab: 900, crush: 400 }; // but a robot that was thrown or is being carried feels it when it comes down or meets a wall: this much of the energy, until this many seconds after it was let go, and at most so much per throw or hold
+const LAND = 0.7, AIRTIME = 1.6, LANDING = { swing: 100, flip: 280, grab: 950, crush: 500, punch: 550 }; // but a robot that was thrown or is being carried feels it when it comes down or meets a wall: this much of the energy, until this many seconds after it was let go, and at most so much per throw or hold
 const OWN_HIT = 0.5; // help: hitting yourself hurts half as much
 const v3 = (x, y, z) => ({ x, y, z }), add = (a, b) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z), mul = (a, s) => v3(a.x * s, a.y * s, a.z * s);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, len = (a) => Math.hypot(a.x, a.y, a.z), cross = (a, b) => v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
@@ -141,7 +141,7 @@ export class Sim {
       }
       if (d.act === 'grab' || d.act === 'crush') { if (jaw(this, R, d, down) && !d.hold) busy = true; continue; }
       if (d.type === 'slide') { // tap: punches out and pulls back. lift: pushes slowly
-        if (tap && d.a < d.reach * 0.2) { d.kick = 0.3; d.spent = 0; } d.kick = Math.max(0, d.kick - STEP); if (d.a > d.reach - 0.03) d.kick = 0; d.fresh = d.kick ? 0.1 : Math.max(0, (d.fresh || 0) - STEP); if (d.kick) { R.steady = 0.4; plant = true; } if (!I.lift) d.halt = Infinity;
+        if (tap && d.a < d.reach * 0.2) { d.kick = 0.3; d.spent = 0; d.throws = {}; } d.kick = Math.max(0, d.kick - STEP); if (d.a > d.reach - 0.03) d.kick = 0; d.fresh = d.kick ? 0.1 : Math.max(0, (d.fresh || 0) - STEP); if (d.kick) { R.steady = 0.4; plant = true; } if (!I.lift) d.halt = Infinity;
         J.setMotorMaxForce((d.kick ? 20000 : I.lift ? 6000 : 2500) * T); J.configureMotorVelocity(d.kick ? 9 : clamp(((I.lift ? Math.min(d.reach, d.halt) : 0) - d.a) * 14, -1.2, 0.8), 8000); continue;
       }
       const flip = d.act === 'flip', lift = I.lift && !flip; if (flip) d.gas = Math.min(1, d.gas + STEP / REFILL);
@@ -237,10 +237,10 @@ export class Sim {
     if (mine) { const a = swing(mine), b = swing(theirs); E *= b / (a + b + 1); }
     this.hurt({ piece: R.main, part: R.core }, E * SHOCK, 0, pt, rel, dirty);
   }
-  // a lifter, flipper or jaw that is working on another robot: from now on its fall counts. Every new throw or hold counts afresh
+  // a lifter, flipper, jaw or punch that is working on another robot: from now on its fall counts. Every new throw or hold counts afresh
   launch(a, b) {
-    const d = a.piece.robot.movers.find((q) => q.piece === a.piece && q.type === 'hinge' && !(q.act !== 'flip' && q.max > 1.4) && (q.fresh || q.hold)), R = b.piece.robot; if (!d) return;
-    if (d.throws !== R.thrower || !(this.time < R.airborne)) { R.thrower = d.throws; R.landing = LANDING[d.act || 'swing']; } R.airborne = this.time + AIRTIME;
+    const d = a.piece.robot.movers.find((q) => q.piece === a.piece && q.type !== 'motor' && !(q.type === 'hinge' && q.act !== 'flip' && q.max > 1.4) && (q.fresh || q.hold)), R = b.piece.robot; if (!d) return;
+    if (d.throws !== R.thrower || !(this.time < R.airborne)) { R.thrower = d.throws; R.landing = LANDING[d.type === 'slide' ? 'punch' : d.act]; } R.airborne = this.time + AIRTIME;
   }
   land(o, E, pt, rel, dirty) {
     const R = o.piece.robot; if (!R || R.dead || !(this.time < R.airborne) || R.landing <= 0) return;

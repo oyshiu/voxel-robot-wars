@@ -41,7 +41,7 @@ function mechanism(r, key, z) {
 const gritGoblin = (id, name) => {
   const r = start(id, name, { w: 0.8, l: 1.1, h: 0.18, front: 0.1, back: 0.35 }, { r: 0.15, w: 0.13, along: [0.45, -0.6] }), f = r.items[0];
   const m = add(r, f, part('motor', { r: 0.12 }), top(r, 0, 0.25));
-  add(r, m, part('bar', { l: 1.2, w: 0.16, h: 0.06, end: 0.6 }, { paint: YELLOW }));
+  add(r, m, part('bar', { l: 1.15, w: 0.16, h: 0.06, end: 0.6 }, { paint: YELLOW }));
   add(r, f, part('plate', { w: 0.6, l: 0.24, h: 0.03 }), top(r, 0, -0.17));
   add(r, f, part('block', { w: 0.06, l: 0.5, h: 0.08, top: 0.7 }, { mat: 'steel' }), top(r, 0.36, -0.05), { mirror: true });
   add(r, f, part('wedge', { w: 0.8, l: 0.22, h: 0.12 }, { paint: YELLOW }), { s: 0, f: NOSE, u: 0, v: 0.3 });
@@ -53,7 +53,7 @@ const ceilingFan = (id, name) => {
   const mast = add(r, f, part('block', { w: 0.2, l: 0.2, h: 0.12, top: 0.9 }, { mat: 'steel' }), top(r, 0, 0.12));
   const m = add(r, mast, part('motor', { r: 0.13 }, { tilt: -10 }), { s: 0, f: 4, u: 0, v: 0 });
   add(r, m, part('bar', { l: 1.7, w: 0.16, h: 0.08, end: 0.5 }, { paint: WHITE }));
-  add(r, f, part('wedge', { w: 0.9, l: 0.3, h: 0.16 }, { paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.3 });
+  add(r, f, part('wedge', { w: 1, l: 0.42, h: 0.16 }, { paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.3 });
   return r;
 };
 const tinTiger = (id, name) => {
@@ -61,7 +61,7 @@ const tinTiger = (id, name) => {
   const tower = add(r, f, part('block', { w: 0.14, l: 0.2, h: 0.14, top: 0.8 }), top(r, 0.12, -0.25));
   const stand = add(r, tower, part('arm', { l: 0.95, w: 0.06, h: 0.1, end: 1 }, { mat: 'alu' }), { s: 0, f: 4, u: 0, v: 0 });
   const m = add(r, stand, part('motor', { r: 0.1 }), { s: 0, f: 0, u: -0.84, v: 0 });
-  add(r, m, part('disc', { r: 0.22, h: 0.04, teeth: 8, bite: 0.05 }));
+  add(r, m, part('disc', { r: 0.22, h: 0.04, teeth: 6, bite: 0.07 }));
   add(r, f, part('wedge', { w: 0.7, l: 0.35, h: 0.2 }, { paint: DARK }), { s: 0, f: NOSE, u: 0, v: 0.3 });
   add(r, f, part('block', { w: 0.08, l: 0.6, h: 0.1, top: 0.6 }), top(r, -0.22, -0.1));
   for (const x of [-0.17, -0.02]) add(r, f, part('dome', { r: 0.05, h: 0.05, top: 0.5 }, { paint: YELLOW }), { s: 0, f: SLOPE, u: x / 0.35, v: 0 });
@@ -96,11 +96,11 @@ const panHandler = (id, name) => {
   return r;
 };
 const forkliftFred = (id, name) => {
-  const r = start(id, name, { w: 0.9, l: 1.1, h: 0.2, front: 0.2, back: 0.1 }, { r: 0.17, w: 0.14 }), f = r.items[0];
+  const r = start(id, name, { w: 0.95, l: 1.2, h: 0.24, front: 0.2, back: 0.1 }, { r: 0.18, w: 0.14 }), f = r.items[0];
   const h = add(r, f, part('hinge', { w: 0.6, h: 0.08 }, { max: 65 }), top(r, 0, -0.25));
   for (const x of [0.23, -0.23]) {
     const a = add(r, h, part('arm', { l: 1.05, w: 0.1, h: 0.05, end: 0.4 }, { tilt: -6 }), { x });
-    add(r, a, part('wedge', { w: 0.2, l: 0.4, h: 0.12 }), { s: 0, f: 3, u: 0, v: 0 });
+    add(r, a, part('wedge', { w: 0.3, l: 0.45, h: 0.12 }), { s: 0, f: 3, u: 0, v: 0 });
   }
   add(r, f, part('block', { w: 0.12, l: 0.8, h: 0.12, top: 0.7 }), { s: 0, f: TOP, u: 0.86, v: 0 }, { mirror: true });
   return r;
@@ -109,7 +109,7 @@ const shovelShogun = (id, name) => {
   const r = start(id, name, { w: 1, l: 1.1, h: 0.18, front: 0.2, back: 0.05 }, { r: 0.16, w: 0.13 }), f = r.items[0];
   const h = add(r, f, part('hinge', { w: 0.36, h: 0.06 }), top(r, 0, -0.34));
   const a = add(r, h, part('arm', { l: 0.98, w: 0.3, h: 0.07, end: 0.8 }, { tilt: -5 }));
-  add(r, a, part('wedge', { w: 0.8, l: 0.5, h: 0.2 }), { s: 0, f: 3 });
+  add(r, a, part('wedge', { w: 0.75, l: 0.5, h: 0.2 }), { s: 0, f: 3 });
   add(r, a, part('spike', { h: 0.2, r: 0.04 }, { paint: YELLOW }), { s: 0, f: 4, u: 0, v: -0.1 });
   add(r, f, part('block', { w: 0.14, l: 0.7, h: 0.06, top: 0.7 }), { s: 0, f: TOP, u: 0.8, v: 0 }, { mirror: true });
   add(r, f, part('plate', { w: 0.9, l: 0.16, h: 0.03 }, { tilt: 60 }), { s: 0, f: TAIL_SLOPE, u: 0, v: 0 });
@@ -188,7 +188,7 @@ const lavaLid = (id, name) => {
   return r;
 };
 const heronBeak = (id, name) => {
-  const r = start(id, name, { w: 0.8, l: 1.3, h: 0.2, front: 0.5, back: 0.05 }, { r: 0.15, w: 0.14 }), f = r.items[0];
+  const r = start(id, name, { w: 0.85, l: 1.3, h: 0.22, front: 0.5, back: 0.05 }, { r: 0.15, w: 0.14 }), f = r.items[0];
   const [, , tip] = mechanism(r, 'crusher', -0.35);
   tip.paint = YELLOW;
   add(r, f, part('wedge', { w: 0.8, l: 0.35, h: 0.18 }, { paint: DARK }), { s: 0, f: NOSE, u: 0, v: 0.3 });
@@ -244,19 +244,19 @@ const ROSTER = [
   ['swirl-snapper', 'Swirl Snapper', 'Saw', 'Two big teeth tear armour off.', 'Exposed wheels and heavy recoil.', swirlSnapper],
   ['thwack-badger', 'Thwack Badger', 'Hammer', 'Pecks at the core and can push itself back up.', 'Few hits, and a thin arm.', thwackBadger],
   ['pan-handler', 'Pan Handler', 'Hammer', 'A wide frying pan that rarely misses.', 'Light hits, cracks early.', panHandler, true],
-  ['forklift-fred', 'Forklift Fred', 'Lifter', 'Picks others up and carries them.', 'Almost no damage.', forkliftFred],
-  ['shovel-shogun', 'Shovel Shogun', 'Lifter', 'The widest scoop wins the ground game.', 'A hit on the arm stops the weapon.', shovelShogun],
+  ['forklift-fred', 'Forklift Fred', 'Lifter', 'Picks others up and drops them.', 'Slow to finish a fight.', forkliftFred],
+  ['shovel-shogun', 'Shovel Shogun', 'Lifter', 'A big scoop that wins the ground game.', 'A hit on the arm stops the weapon.', shovelShogun],
   ['bull-blender', 'Bull Blender', 'Drum', 'Compact and throws others upward.', 'Short reach, must face the enemy.', bullBlender],
   ['cement-mixer', 'Cement Mixer', 'Drum', 'Wide hit zone and tough.', 'Slow to spin up and turn.', cementMixer],
   ['spin-cyclone', 'Spin Cyclone', 'Full-body spinner', 'Hits from every side.', 'Slow to spin up, drives poorly while spinning.', spinCyclone],
   ['lampshade-larry', 'Lampshade Larry', 'Full-body spinner', 'Knocks light things around.', 'Very fragile and dizzy.', lampshadeLarry, true],
-  ['brick-bulldog', 'Brick Bulldog', 'Pusher', 'A heavy ram and the toughest core.', 'Hardly does any damage.', brickBulldog],
+  ['brick-bulldog', 'Brick Bulldog', 'Pusher', 'A heavy ram and the toughest core.', 'Needs a wall to do real damage.', brickBulldog],
   ['bath-admiral', 'Bath Admiral', 'Pusher', 'Bouncy rubber shrugs off hits.', 'Slow, and hurts nobody.', bathAdmiral, true],
   ['pop-toad', 'Pop Toad', 'Flipper', 'Throws high and drives upside down.', 'Light, and helpless while the gas refills.', popToad],
   ['lava-lid', 'Lava Lid', 'Flipper', 'Sturdy and wide, hard to get stuck.', 'Short reach.', lavaLid],
   ['heron-beak', 'Heron Beak', 'Crusher', 'Pierces armour once it has a grip.', 'Slow jaw and weak sides.', heronBeak],
   ['croc-chomper', 'Croc Chomper', 'Crusher', 'Tracks push hard and the wide mouth is easy to aim.', 'Big target and slower than wheels.', crocChomper],
-  ['lobster-lou', 'Lobster Lou', 'Grabber', 'Catches others and drags them about.', 'Little damage, and the claw breaks off.', lobsterLou],
+  ['lobster-lou', 'Lobster Lou', 'Grabber', 'Catches others and slams them into walls.', 'Slow to finish, and the claw breaks off.', lobsterLou],
   ['claw-machine', 'Claw Machine', 'Grabber', 'Picks up and carries, with a strong push.', 'Two joints to break, and tall.', clawMachine],
 ];
 const describe = ([id, name, kind, good, bad, build, silly]) => ({ id: `rb-${id}`, name, kind, good, bad, silly: !!silly, build: () => { const r = build(`rb-${id}`, name), [main, trim, pattern] = COLOURS[id]; r.livery = { main, trim, pattern }; return r; } });

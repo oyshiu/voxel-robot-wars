@@ -82,3 +82,13 @@ test('robots and codes from before the new mechanisms still load unchanged and w
   const back = await unpack(OLD); assert.deepEqual(back.map((r) => P.print(r)), [3857002557, 1482674866, 1280346690, 3386862408]);
   for (const r of back) { assert.deepEqual(P.restore(JSON.parse(JSON.stringify(r))).items.map((i) => i.p), r.items.map((i) => i.p)); assert.deepEqual(inspect(r).notes, [], r.name); const s = new Sim(RAPIER, {}, 1), me = s.addRobot(ready(r), { x: 0, y: 0.01, z: 0 }); for (let i = 0; i < 120; i++) s.step(); assert.equal(me.health, 1); assert.ok(me.movers.every((d) => d.act === 'swing')); }
 });
+test('a thrown or carried robot is hurt when it lands, a robot that just falls hardly is, and one throw has a limit', () => {
+  const drop = (launched) => { const s = new Sim(RAPIER, {}, 1), foe = s.addRobot(ready(P.frameRobot('low')), { x: 0, y: 1.2, z: 0 }), me = s.addRobot(ready(bot('Flipper')), { x: 5, y: 0.01, z: 5 }), d = me.movers[0]; if (launched) { d.fresh = 0.1; d.throws = {}; s.launch({ piece: d.piece }, { piece: foe.main }); } for (let i = 0; i < 150; i++) s.step(); return foe.maxHp - foe.hp; };
+  const fell = drop(false), thrown = drop(true); assert.ok(thrown > fell + 60, `${thrown} ${fell}`); assert.ok(thrown < fell + 400, `${thrown} ${fell}`);
+});
+test('the computer driver stays on its opponent instead of backing off or pushing nose to nose for ever', () => {
+  for (const [a, b] of [['Lifter', 'Flipper'], ['Lifter', 'Pusher'], ['Upright saw', 'Drum']]) {
+    const s = new Sim(RAPIER, {}, 1), A = s.addRobot(ready(bot(a)), { x: 0, y: 0.01, z: -4 }), B = s.addRobot(ready(bot(b)), { x: 0, y: 0.01, z: 4 }, Math.PI); for (const R of [A, B]) R.hp = R.maxHp *= 1000; let last = 0, quiet = 0;
+    while (s.time < 40 && !A.dead && !B.dead) { pilot(s, A, B, { phase: 0 }); pilot(s, B, A, { phase: 1.7 }); s.step(); if (s.takeFx().some((e) => e.type === 'hit' && !e.own && e.robots[0] && e.robots[1])) last = s.time; quiet = Math.max(quiet, s.time - last); } assert.ok(quiet < 12, `${a} and ${b} did not touch each other for ${quiet.toFixed(0)} s`);
+  }
+});
