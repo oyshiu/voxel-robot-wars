@@ -10,9 +10,10 @@ const place = (T) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T.x), ne
 const UP = new THREE.Vector3(0, 1, 0), V = THREE.Vector3, Q = THREE.Quaternion, turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // how much further away the camera stands on an upright phone, so that both robots fit
 export const portrait = (camera) => Math.max(1, Math.min(1.6, 1 / camera.aspect));
+const REST = { f: 0, t: 0, keys: new Set(), lift: false, up: 0 };
 export class Arena {
   constructor(RAPIER, scene, camera, say, touch = false) {
-    Object.assign(this, { RAPIER, scene, camera, say, touch, tune: { ...TUNE }, keys: new Set(), views: new Map(), world: new THREE.Group(), sparks: [], smoke: [], events: [], sim: null, slow: 1, fights: false, yaw: 0, pitch: 0.5, zoom: 0, heading: 0, shake: 0, acc: 0, look: new V(), best: {}, ground: null });
+    Object.assign(this, { RAPIER, scene, camera, say, touch, tune: { ...TUNE }, keys: new Set(), views: new Map(), world: new THREE.Group(), sparks: [], smoke: [], events: [], sim: null, slow: 1, lag: 0, line: [], fights: false, yaw: 0, pitch: 0.5, zoom: 0, heading: 0, shake: 0, acc: 0, look: new V(), best: {}, ground: null });
     scene.add(this.world); this.traps = new TrapView(scene, stage(scene)); // ground: an arena with traps, or null for the plain one
     this.sparkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.014, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.7), toneMapped: false }), 260); this.sparkMesh.frustumCulled = false; scene.add(this.sparkMesh);
     this.smokeMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x3b3e44, roughness: 1, transparent: true, opacity: 0.32, depthWrite: false }), 90); this.smokeMesh.frustumCulled = false; this.smokeMesh.count = 0; scene.add(this.smokeMesh);
@@ -25,7 +26,7 @@ export class Arena {
   }
   // bout: a round of a match instead of free practice: { seed, spots, hold (seconds before it starts), drive: [me, foe] (who steers: a function (sim, own, other), or null for the keys), step(me, foe, time) (called after every step) }
   start(def, foe, bout = null) {
-    this.stop(); this.defs = [def, foe]; this.bout = bout; this.hold = bout?.hold ?? 0; this.over = false; this.sim = new Sim(this.RAPIER, this.tune, bout?.seed ?? Date.now(), this.ground); this.sim.tune = this.tune; this.traps.set(this.sim.traps); const [a, b] = this.ground ? STARTS : bout ? bout.spots : [{ x: 0, z: -3.5, yaw: 0 }, { x: 0, z: 1, yaw: Math.PI * 0.8 }];
+    this.stop(); this.line = []; this.defs = [def, foe]; this.bout = bout; this.hold = bout?.hold ?? 0; this.over = false; this.sim = new Sim(this.RAPIER, this.tune, bout?.seed ?? Date.now(), this.ground); this.sim.tune = this.tune; this.traps.set(this.sim.traps); const [a, b] = this.ground ? STARTS : bout ? bout.spots : [{ x: 0, z: -3.5, yaw: 0 }, { x: 0, z: 1, yaw: Math.PI * 0.8 }];
     this.me = this.sim.addRobot(def, { x: a.x, y: 0.01, z: a.z }, a.yaw); this.foe = this.sim.addRobot(foe, { x: b.x, y: 0.01, z: b.z }, b.yaw, foe.movers.length ? 1 : this.tune.dummy);
     Object.assign(this, { best: { air: 0, hit: 0, flips: 0 }, rest: this.foe.main.body.worldCom().y, acc: 0, oops: 0, jump: true, heading: 0, yaw: 0, zoom: 0 });
   }
@@ -38,10 +39,10 @@ export class Arena {
     if (p.wheel && !(p.wheel.track && p.robot)) v.o.add(wheelMesh(p.wheel, p.wheel.color ?? R?.def.glow ?? 0xffffff)); return v;
   }
   update(dt) {
-    const s = this.sim; if (!s) return; const k = this.keys, on = (...c) => c.some((q) => k.has(q)), I = this.me.input;
-    if (!this.bout?.drive[0]) { I.f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); I.t = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); I.keys = k; I.lift = on('KeyF'); I.up = +on('KeyX'); }
+    const s = this.sim; if (!s) return; const k = this.keys, on = (...c) => c.some((q) => k.has(q)), mine = !this.bout?.drive[0];
+    const now = mine && { f: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), t: on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'), keys: new Set(k), lift: on('KeyF'), up: +on('KeyX') };
     if (this.hold > 0) this.hold -= dt; else this.acc += Math.min(dt, 0.05) * this.slow; const t0 = performance.now(); let n = 0;
-    while (this.acc >= STEP) { this.steer(s); s.step(); this.bout?.step(this.me, this.foe, s.time); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
+    while (this.acc >= STEP) { if (mine) Object.assign(this.me.input, this.late(now)); this.steer(s); s.step(); this.bout?.step(this.me, this.foe, s.time); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
     const f = this.acc / STEP, a = new V(), b = new V(), q = new Q(), r = new Q(); for (const [p, v] of this.views) if (p.gone) { this.world.remove(v.o); this.views.delete(p); }
     for (const p of s.pieces) { const v = this.view(p); v.o.position.copy(a.copy(p.p0).lerp(b.copy(p.p1), f)); v.o.quaternion.copy(q.copy(p.q0).slerp(r.copy(p.q1), f)); }
     for (const R of s.robots) for (const b of this.views.get(R.main)?.belts || []) { const w = R.wheels.find((q) => q.on === b.key && q.joint); if (!w) continue; w.gone = (w.gone || 0) + s.turning(w) * w.r * dt * this.slow; b.run(w.gone * b.way); }
@@ -50,6 +51,8 @@ export class Arena {
     sp.forEach((x, i) => { x.v.y -= 16 * sd; x.p.addScaledVector(x.v, sd); if (x.p.y < 0.02) { x.p.y = 0.02; x.v.y *= -0.4; } q.setFromUnitVectors(z, one.copy(x.v).normalize()); m.compose(x.p, q, one.set(1, 1, Math.min(1.6, x.t * 5))); this.sparkMesh.setMatrixAt(i, m); }); this.sparkMesh.count = sp.length; this.sparkMesh.instanceMatrix.needsUpdate = true;
     this.traps.update(sd); this.burn(sd); this.follow(dt);
   }
+  // the controls as they were `lag` milliseconds ago, to try out how an online fight would feel. Not in a match
+  late(now) { const wait = this.bout ? 0 : Math.round((this.lag / 1000 / STEP) * this.slow), l = this.line; l.push(now); while (l.length > wait + 1) l.shift(); return l.length > wait ? l[0] : REST; }
   steer(s) {
     const { me, foe, bout } = this; if (!bout) { pilot(s, foe, me, { fights: this.fights }); return; }
     if (this.over) { for (const R of [me, foe]) R.input = { f: 0, t: 0, lift: false, keys: new Set(), up: 0 }; return; } // the round is decided, nobody steers any more
