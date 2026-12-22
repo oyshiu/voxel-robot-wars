@@ -21,6 +21,7 @@ Browser game about building combat robots from stretchable parts and testing the
   - `match.js`: the rules of a 3-round match as plain data: picks, counter-picks, the secret round, the referee, and `play()`, which runs a match between any two players and any way of fighting. It knows nothing about screens or who controls a side. `summary()` is what a finished match reports; `finish` in `main.js` receives it
   - `coach.js`, `matchups.js`: which robots the computer brings and sends in, and the test fights it learned that from
   - `matchview.js`: the screens of a match
+  - `pieces.js`: the pieces players earn, what a robot needs from them, what a finished match pays, and the saved collection. Only matches ask for pieces; the workshop, test drives and practice matches have everything open. A new kind of part or weapon that players should earn gets an entry in `PIECES`
 - `tools/fights.mjs`: the fight simulator
 - `v0/`: the first prototype, kept playable
 - `test/`: automated checks of the physics and the example robots
