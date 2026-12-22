@@ -23,32 +23,45 @@ export const look = (poly) => { if (!looksOf.has(poly)) looksOf.set(poly, bevel(
 // ---------- paint ----------
 // Everything that shows on a part (colour, worn edges, stripes, bolts) is baked into one mesh per part with
 // vertex colours, so there is one material per kind of stuff and no more draw calls than a plain grey robot.
-const SURFACE = { // how each material catches the light: painted aluminium, bare-ish heavy steel, glossy toy plastic, matt rubber
-  alu: { metalness: 0.06, roughness: 0.58 }, steel: { metalness: 0.7, roughness: 0.42 }, plastic: { metalness: 0, roughness: 0.3 }, rubber: { metalness: 0, roughness: 0.96 },
+// To add a material, give it one line here. A material without one still draws, using its numbers in materials.js.
+// metalness, roughness: how it catches the light. wear: which picture of wear below. tone: how dark its colour is.
+// edge: what worn edges turn into, [towards this colour, how far], or a brightening factor. stud: bolt colour (null = no bolts).
+const LOOKS = {
+  alu: { metalness: 0.06, roughness: 0.58, wear: 'chips', tone: 0.92, edge: [0xdfe5ee, 0.28], stud: () => 0xd5dbe4 }, // painted
+  steel: { metalness: 0.7, roughness: 0.42, wear: 'brushed', tone: 0.82, edge: [0xdfe5ee, 0.4], stud: () => 0x565d68 }, // heavy, brushed
+  plastic: { metalness: 0, roughness: 0.3, wear: 'scuffs', tone: 0.92, edge: 1.45, stud: (c) => mix(c, 0xffffff, 0.18) }, // glossy toy
+  rubber: { metalness: 0, roughness: 0.96, wear: 'grooves', tone: 0.92, edge: 1.6, stud: null },
 };
-const wearMaps = {};
-// a small grey picture of wear, multiplied over the paint: chips and scratches, brush marks, or grooves
-function wearMap(mat) {
-  if (wearMaps[mat]) return wearMaps[mat];
-  const n = 128, r = random(mat.length * 97 + mat.charCodeAt(0)), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
-  g.fillStyle = mat === 'rubber' ? '#d8d8d8' : '#f4f4f4'; g.fillRect(0, 0, n, n);
-  const blob = (x, y, rx, ry, style) => { g.fillStyle = style; for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, 0, 0, 7); g.fill(); } }; // drawn wrapped, so it tiles
-  const line = (x, y, dx, dy, style, w = 1) => { g.strokeStyle = style; g.lineWidth = w; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + dx, y + oy + dy); g.stroke(); } };
-  if (mat === 'alu') {
+const lookOf = (mat) => LOOKS[mat] || { ...LOOKS.plastic, metalness: MATERIALS[mat]?.metal ?? 0, roughness: MATERIALS[mat]?.rough ?? 0.6 };
+// small grey pictures of wear, multiplied over the paint
+const WEAR = {
+  chips({ n, r, blob, line }) {
     for (let i = 0; i < 26; i++) blob(r() * n, r() * n, 6 + r() * 14, 4 + r() * 10, `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},0.035)`);
     for (let i = 0; i < 14; i++) { const x = r() * n, y = r() * n, a = r() * 7, l = 4 + r() * 16; line(x, y, Math.cos(a) * l, Math.sin(a) * l, 'rgba(70,70,70,0.45)'); line(x, y + 1, Math.cos(a) * l, Math.sin(a) * l, '#ffffff'); }
     for (let i = 0; i < 9; i++) { const x = r() * n, y = r() * n, s = 1 + r() * 2.2; blob(x, y, s + 0.8, s, '#ffffff'); blob(x, y, s, s * 0.7, '#8d8d8d'); }
-  } else if (mat === 'steel') {
+  },
+  brushed({ n, r, line }) {
     for (let i = 0; i < 260; i++) line(r() * n, r() * n, 10 + r() * 50, 0, r() < 0.5 ? `rgba(0,0,0,${0.04 + r() * 0.08})` : `rgba(255,255,255,${0.15 + r() * 0.4})`);
     for (let i = 0; i < 6; i++) { const a = r() * 7, l = 8 + r() * 18; line(r() * n, r() * n, Math.cos(a) * l, Math.sin(a) * l, '#ffffff', 1.5); }
-  } else if (mat === 'plastic') {
+  },
+  scuffs({ n, r, blob, line }) {
     for (let i = 0; i < 14; i++) blob(r() * n, r() * n, 8 + r() * 18, 6 + r() * 12, `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},0.025)`);
     for (let i = 0; i < 6; i++) { const a = r() * 7, l = 3 + r() * 9; line(r() * n, r() * n, Math.cos(a) * l, Math.sin(a) * l, '#ffffff'); }
-  } else for (let y = 0; y < n; y += 16) { g.fillStyle = '#8f8f8f'; g.fillRect(0, y, n, 5); g.fillStyle = '#ffffff'; g.fillRect(0, y + 5, n, 2); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (wearMaps[mat] = t);
+  },
+  grooves({ n, g }) { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, n, n); for (let y = 0; y < n; y += 16) { g.fillStyle = '#8f8f8f'; g.fillRect(0, y, n, 5); g.fillStyle = '#ffffff'; g.fillRect(0, y + 5, n, 2); } },
+};
+const wearMaps = {};
+function wearMap(kind) {
+  if (wearMaps[kind]) return wearMaps[kind];
+  const n = 128, r = random(kind.length * 97 + kind.charCodeAt(0)), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
+  g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, n, n);
+  const blob = (x, y, rx, ry, style) => { g.fillStyle = style; for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) { g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, 0, 0, 7); g.fill(); } }; // drawn wrapped, so it tiles
+  const line = (x, y, dx, dy, style, w = 1) => { g.strokeStyle = style; g.lineWidth = w; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + dx, y + oy + dy); g.stroke(); } };
+  WEAR[kind]({ n, r, g, blob, line });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return (wearMaps[kind] = t);
 }
 const painted = {};
-export const paintMaterial = (mat) => (painted[mat] ||= new THREE.MeshStandardMaterial({ ...SURFACE[mat], vertexColors: true, map: wearMap(mat) }));
+export const paintMaterial = (mat) => { if (!painted[mat]) { const { metalness, roughness, wear } = lookOf(mat); painted[mat] = new THREE.MeshStandardMaterial({ metalness, roughness, vertexColors: true, map: wearMap(wear) }); } return painted[mat]; };
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], diff = (a, b) => a.map((v, i) => v - b[i]);
 const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k), times = (a, k) => new THREE.Color(a).multiplyScalar(k);
@@ -118,16 +131,16 @@ export function skin(whole, mat, color, { trim = color, pattern = 'plain', chunk
   if (!skins.has(src)) skins.set(src, new Map()); const cached = skins.get(src).get(key); if (cached) return cached;
   const info = facts(whole), poly = bevel(src, chunk ? gap : info.round), normals = src.map(normalOf), out = buffer();
   const onSkin = (f, n) => info.planes.some(([m, d]) => dot(m, n) > 0.999 && Math.abs(dot(m, f[0]) - d) < 2e-3);
-  const base = times(color, shade * (mat === 'steel' ? 0.82 : 0.92)), accent = times(trim, shade), bare = mat === 'alu' || mat === 'steel';
+  const how = lookOf(mat), base = times(color, shade * how.tone), accent = times(trim, shade);
   // edges rubbed bright on a sound part; dark once it is in pieces, so the cracks stand out
-  const edge = chunk ? times(color, shade * 0.4) : bare ? mix(color, 0xdfe5ee, mat === 'steel' ? 0.4 : 0.28) : times(color, mat === 'plastic' ? 1.45 : 1.6);
+  const edge = chunk ? times(color, shade * 0.4) : Array.isArray(how.edge) ? mix(color, ...how.edge) : times(color, how.edge);
   for (const f of poly) {
     const n = normalOf(f); if (!normals.some((m) => dot(m, n) > 0.999)) { out.face(f, edge); continue; }
     const outside = !chunk || onSkin(f, n); out.face(f, outside ? base : times(color, shade * 0.55));
     if (outside && pattern !== 'plain') for (const g of trimFaces(pattern, f, info.c, info.size)) out.face(g, accent, 0.0012);
   }
-  if (mat !== 'rubber') {
-    const stud = times(mat === 'plastic' ? mix(color, 0xffffff, 0.18) : mat === 'steel' ? 0x565d68 : 0xd5dbe4, shade);
+  if (how.stud) {
+    const stud = times(how.stud(color), shade);
     for (const b of info.bolts) if (!chunk || poly.some((f) => { const n = normalOf(f); return dot(n, b.n) > 0.999 && Math.abs(dot(n, diff(b.p, f[0]))) < 2e-3 && inside(b.p, f, n); })) bolt(out, b, stud);
   }
   const g = keep(out.build()); skins.get(src).set(key, g); return g;
