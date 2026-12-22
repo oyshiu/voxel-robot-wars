@@ -1,0 +1,231 @@
+// Physics and damage for shaped robots. Runs without a screen.
+import { MATERIALS, coreHealth } from './materials.js';
+import { pointsOf, centre, volume } from './geom.js';
+
+export const STEP = 1 / 120, HALF = 9;
+export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
+const G_ENV = 1, G_LOOSE = 2, G_BIT = 4;
+export const COUNT = 10; // seconds a robot may lie there without being able to drive
+const ROLL = 5; // how hard a robot can push itself off its back: enough for one that lies on something tall or round, not for a flat one
+// Damage help, tuned with test fights between the example robots so that no kind of weapon wins almost every time
+const SCRAPE = 0.12; // a fast blade that only slides along bites this much
+const SWING = 5; // a hammer at full swing: few hits, so each one counts
+const THROW = 0.12; // a lifter throws, it does not smash
+const CHEW = 3; // weapons cut through armour and other weapons faster than through a core
+const EDGE = 0.4; // a running weapon wears down this much from its own hits
+const FALL = 0.2; // help: the core takes less from landing on the floor or hitting a wall than from a weapon
+const OWN_HIT = 0.5; // help: hitting yourself hurts half as much
+const v3 = (x, y, z) => ({ x, y, z }), add = (a, b) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z), mul = (a, s) => v3(a.x * s, a.y * s, a.z * s);
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, len = (a) => Math.hypot(a.x, a.y, a.z), cross = (a, b) => v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+export function rot(q, v) { const u = v3(q.x, q.y, q.z), t = mul(cross(u, v), 2); return add(add(v, mul(t, q.w)), cross(u, t)); }
+const conj = (q) => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w }), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let stamp = 0;
+const kindFast = (k) => k !== 'wheel';
+
+// One rigid thing: a chassis, the lift arm, a wheel, or something that came off
+class Piece {
+  // group: the mover that carries it. self: it can hit its own robot
+  constructor(sim, robot, kind, parts = [], wheel = null, group = 0, self = false) {
+    Object.assign(this, { sim, robot, kind, wheel, group, self, version: ++stamp, handles: [], gone: false, age: 0 });
+    this.parts = parts.map((p) => (p.state ? p : { ...p, state: p.chunks.map((c) => ({ poly: c, c: centre(c), share: volume(c) / volume(p.poly), hp: MATERIALS[p.mat].tough * p.extra, off: [0, 0, 0] })), full: p.chunks.length, hurt: 0 }));
+  }
+  spawn(pos, q) {
+    const R = this.sim.R;
+    this.body = this.sim.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setRotation(q).setCanSleep(!this.robot).setLinearDamping(0.02).setAngularDamping(0.05).setCcdEnabled(kindFast(this.kind)));
+    this.rebuild(); this.snap(); this.snap();
+  }
+  rebuild() {
+    if (this.robot) for (const d of this.robot.movers) if (d.piece === this) d.grip = d.bite = null; // new colliders need their grip set again
+    const { sim, body } = this, { R, world } = sim, had = this.handles.length > 0, c0 = had && body.worldCom(), v0 = had && body.linvel(), w0 = had && body.angvel();
+    for (const h of this.handles) { sim.owner.delete(h); const c = world.getCollider(h); if (c) world.removeCollider(c, false); }
+    this.handles = [];
+    const put = (desc, mass, grip, info) => {
+      if (!desc) return;
+      desc.setMass(mass).setFriction(grip).setRestitution(info.mat === 'rubber' ? 0.2 : 0.08).setFrictionCombineRule(R.CoefficientCombineRule.Multiply).setCollisionGroups(this.groups()).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(400).setActiveHooks(this.self ? R.ActiveHooks.FILTER_CONTACT_PAIRS : R.ActiveHooks.NONE);
+      const h = world.createCollider(desc, body).handle; this.handles.push(h); sim.owner.set(h, { piece: this, ...info });
+    };
+    const hull = (poly) => R.ColliderDesc.convexHull(new Float32Array(pointsOf(poly).flat()));
+    const k = this.robot?.weight ?? 1;
+    for (const p of this.parts) {
+      const M = MATERIALS[p.mat];
+      if (p.state.length === p.full) put(hull(p.poly), p.mass * k, M.grip, { part: p, key: p.key, mat: p.mat });
+      else for (const c of p.state) put(hull(c.poly), p.mass * k * c.share, M.grip, { part: p, key: p.key, chunk: c, mat: p.mat });
+    }
+    if (this.wheel) { const w = this.wheel; put(R.ColliderDesc.roundCylinder(w.w / 2 - 0.02, w.r - 0.02, 0.02).setTranslation(w.x, w.y, w.z).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }), w.mass * k, 1.15, { key: w.key, mat: 'rubber' }); }
+    body.recomputeMassPropertiesFromColliders();
+    if (had) { body.setLinvel(add(v0, cross(w0, sub(body.worldCom(), c0))), true); body.setAngvel(w0, true); }
+    this.version = ++stamp;
+  }
+  groups() { if (!this.robot) return ((G_LOOSE << 16) | 0xffff) >>> 0; const bit = 1 << (4 + this.robot.slot), swing = bit << 3; return (this.self ? (swing << 16) | 0xffff : (bit << 16) | (0xffff & ~bit)) >>> 0; }
+  snap() { this.p0 = this.p1 || this.body.translation(); this.q0 = this.q1 || this.body.rotation(); this.p1 = this.body.translation(); this.q1 = this.body.rotation(); }
+  remember() { this.v = this.body.linvel(); this.w = this.body.angvel(); this.com = this.body.worldCom(); }
+  velAt(p) { return add(this.v, cross(this.w, sub(p, this.com))); }
+  local(p) { return rot(conj(this.body.rotation()), sub(p, this.body.translation())); }
+  at(p) { return add(this.body.translation(), rot(this.body.rotation(), p)); }
+}
+
+export class Sim {
+  constructor(RAPIER, tune = {}) {
+    Object.assign(this, { R: RAPIER, tune: { ...TUNE, ...tune }, owner: new Map(), pieces: new Set(), robots: [], fx: [], time: 0 });
+    this.world = new RAPIER.World({ x: 0, y: -9.81 * this.tune.gravity, z: 0 }); this.world.timestep = STEP; this.world.numSolverIterations = 8;
+    this.queue = new RAPIER.EventQueue(true); this.hooks = { filterContactPair: (a, b) => (this.collides(this.owner.get(a), this.owner.get(b)) ? RAPIER.SolverFlags.COMPUTE_IMPULSE : null), filterIntersectionPair: () => true };
+    const env = (hx, hy, hz, x, y, z, grip) => this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(grip).setRestitution(0.1).setCollisionGroups(((G_ENV << 16) | 0xffff) >>> 0));
+    env(HALF + 1, 0.5, HALF + 1, 0, -0.5, 0, 1);
+    for (const s of [1, -1]) { env(0.5, 15, HALF + 1, s * (HALF + 0.5), 15, 0, 0.3); env(HALF + 1, 15, 0.5, 0, 15, s * (HALF + 0.5), 0.3); } // far taller than they look, so nothing is thrown out
+  }
+  addRobot(def, pos, yaw = 0, weight = 1) {
+    const slot = [0, 1, 2].find((i) => !this.robots.some((r) => r.slot === i)), q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+    const R = { def, slot, weight, input: { f: 0, t: 0, lift: false, keys: new Set(), up: false }, wheels: [], movers: [], groups: new Map(), pieces: new Set(), health: 1, dead: false, lost: 0, over: 0, idle: 0, count: 0 }, core = def.parts.find((p) => p.core); R.hp = R.maxHp = coreHealth(core.mat, volume(core.poly));
+    R.mass = (def.parts.reduce((m, p) => m + p.mass, 0) + def.wheels.reduce((m, w) => m + w.mass, 0)) * weight;
+    // which parts of this robot can hit each other: pairs on one mover are looked up, parts on two movers always can unless they touch at rest
+    R.up = new Map(def.movers.map((m) => [m.key, m.group])); R.hits = new Map(); R.close = new Set();
+    for (const m of def.movers) { for (const [a, b, from] of m.hits || []) R.hits.set(`${a}|${b}`, from).set(`${b}|${a}`, from); for (const [a, b] of m.close || []) R.close.add(`${a}|${b}`).add(`${b}|${a}`); }
+    const self = (g) => !!g && (def.movers.length > 1 || !!def.movers[0].hits?.length);
+    const spawn = (...a) => { const p = this.track(new Piece(this, R, ...a)); p.spawn(pos, q); return p; };
+    for (const g of [0, ...def.movers.map((m) => m.key)]) R.groups.set(g, spawn(g ? 'moving' : 'body', def.parts.filter((p) => p.group === g), null, g, self(g)));
+    R.main = R.groups.get(0); R.core = R.main.parts.find((p) => p.core);
+    for (const w of def.wheels) { const base = R.groups.get(w.group) || R.main, piece = spawn('wheel', [], w, w.group || 0, self(w.group)); R.wheels.push({ ...w, hp: 1600, base, piece, joint: this.hinge(base, piece, w, v3(1, 0, 0)) }); }
+    for (const m of def.movers) {
+      const base = R.groups.get(m.group) || R.main, piece = R.groups.get(m.key), axis = v3(...m.axis), d = { ...m, axis, base, piece, on: false, kick: 0, a: 0, halt: Infinity, stuck: m.stuck || [], joint: this.hinge(base, piece, v3(...m.pivot), axis) }; let far = 0.12;
+      for (const p of piece.parts) for (const c of pointsOf(p.poly)) { const e = sub(v3(...c), v3(...m.pivot)), t = dot(e, axis); far = Math.max(far, Math.sqrt(Math.max(0, dot(e, e) - t * t))); }
+      d.radius = far; if (m.type === 'hinge') d.joint.setLimits(-0.004, Math.max(0.01, m.max)); d.joint.setContactsEnabled(piece.self); R.movers.push(d);
+    }
+    this.unjam(R); this.robots.push(R); return R;
+  }
+  unjam(R) { const has = (k) => R.wheels.some((w) => w.key === k && w.joint) || [...R.pieces].some((p) => p.parts.some((q) => q.key === k)); for (const d of R.movers) d.jammed = d.stuck.some(([a, b]) => has(a) && has(b)); }
+  collides(A, B) {
+    const R = A?.piece.robot; if (!R || R !== B?.piece.robot) return true; if (A.piece === B.piece) return false;
+    const line = (g) => { const l = []; for (let k = g; k; k = R.up.get(k)) l.push(k); return l; }, a = line(A.piece.group), b = line(B.piece.group), only = [...a.filter((g) => !b.includes(g)), ...b.filter((g) => !a.includes(g))], k = `${A.key}|${B.key}`;
+    if (only.length === 1) { const from = R.hits.get(k); return from !== undefined && R.movers.find((d) => d.key === only[0]).a > from; }
+    return only.length > 1 && !R.close.has(k);
+  }
+  hinge(a, b, at, axis) { const p = v3(at.x, at.y, at.z), j = this.world.createImpulseJoint(this.R.JointData.revolute(p, p, axis), a.body, b.body, true); j.setContactsEnabled(false); j.configureMotorModel(this.R.MotorModel.ForceBased); return j; }
+  track(p) { this.pieces.add(p); p.robot?.pieces.add(p); return p; }
+  removeRobot(R) { for (const p of [...this.pieces]) if (p.robot === R || p.from === R) this.drop(p); this.robots = this.robots.filter((r) => r !== R); }
+  drop(p) { if (p.gone) return; p.gone = true; if (p.robot) for (const d of [...p.robot.movers, ...p.robot.wheels]) if (d.piece === p || d.base === p) this.unlink(d); for (const h of p.handles) this.owner.delete(h); this.world.removeRigidBody(p.body); this.pieces.delete(p); p.robot?.pieces.delete(p); }
+
+  // ---------- controls ----------
+  grip(d, least) { for (const h of d.piece.handles) this.world.getCollider(h)?.setFriction(Math.max(least, MATERIALS[this.owner.get(h).mat].grip)); }
+  angle(d) { // how far a hinge has swung from rest
+    const c = conj(d.base.body.rotation()), b = d.piece.body.rotation(), x = c.w * b.x + c.x * b.w + c.y * b.z - c.z * b.y, y = c.w * b.y - c.x * b.z + c.y * b.w + c.z * b.x, z = c.w * b.z + c.x * b.y - c.y * b.x + c.z * b.w, w = c.w * b.w - c.x * b.x - c.y * b.y - c.z * b.z;
+    let t = 2 * Math.atan2(x * d.axis.x + y * d.axis.y + z * d.axis.z, w); if (t > Math.PI) t -= 2 * Math.PI; if (t < -Math.PI) t += 2 * Math.PI; return t < -1.5 ? t + 2 * Math.PI : t;
+  }
+  rate(d) { return Math.abs(dot(sub(d.piece.body.angvel(), d.base.body.angvel()), rot(d.base.body.rotation(), d.axis))); }
+  control(R) {
+    const I = R.input, live = !R.dead, B = R.main.body, q = B.rotation(), up = rot(q, v3(0, 1, 0)), flip = up.y < 0 ? -1 : 1, T = this.tune.power; let busy = false;
+    for (const d of R.movers) {
+      const J = d.joint; if (!J) continue; d.a = d.type === 'hinge' ? this.angle(d) : 0; const down = live && I.keys.has(d.bind), tap = down && !d.held; d.held = down;
+      if (!live) { J.setMotorMaxForce(d.type === 'motor' ? 2 : 20); J.configureMotorVelocity(0, 5); continue; }
+      if (d.type === 'motor') { // the key switches it on and off
+        if (tap) d.on = !d.on; const go = d.on && !d.jammed; if (go !== d.bite) { d.bite = go; this.grip(d, go ? 1 : 0); } J.setMotorMaxForce(go ? d.torque * T : 10); J.configureMotorVelocity(go ? Math.min(80, 32 / d.radius) * d.speed * d.rev : 0, go ? 60 : 4); continue;
+      }
+      // tap: full power until the top, then it drops back on its own. lift: slow and strong, holds while the key is down
+      const a = d.a; if (tap && a < 0.3) d.kick = 0.2 + d.max * 0.13; d.kick = Math.max(0, d.kick - STEP); if (a > d.max - 0.12) d.kick = 0;
+      // help: what a hinge carries is slick while it digs in and grips once it lifts, and the frame resists being kicked over
+      const grip = d.kick || I.lift ? 0.75 : 0; if (grip !== d.grip) { d.grip = grip; this.grip(d, grip); }
+      if (d.kick) R.steady = 0.7; if (d.kick || I.lift) busy = true;
+      if (d.kick) { const over = d.max > 1.4; J.setMotorMaxForce((over ? 5200 : 3100) * T); J.configureMotorVelocity(over ? 22 : 10.4, 900); }
+      else { if (!I.lift) d.halt = Infinity; const goal = I.lift ? Math.min(0.62, d.max, d.halt) : 0; J.setMotorMaxForce(I.lift ? 3400 : 900); J.configureMotorVelocity(clamp((goal - a) * 14, I.lift ? -1.5 : -5, 2.2), 1500); }
+    }
+    R.steady = Math.max(0, (R.steady || 0) - STEP);
+    if (live && (R.steady || busy) && up.y > 0.2) { const side = rot(q, v3(1, 0, 0)), ahead = rot(q, v3(0, 0, 1)); B.applyTorqueImpulse(mul(side, clamp(-dot(B.angvel(), side) * 22 + Math.asin(clamp(ahead.y, -1, 1)) * 45, -34, 34) * R.mass * STEP), true); }
+    // help: a robot whose spinner just hit something digs in instead of being thrown about by its own weapon
+    R.brace = Math.max(0, (R.brace || 0) - STEP);
+    if (live && R.brace && up.y > 0) { const v = B.linvel(), a = B.angvel(), turn = mul(up, dot(a, up)); B.setAngvel(add(turn, mul(sub(a, turn), 0.6)), true); if (v.y > 0) B.setLinvel(v3(v.x, v.y * 0.6, v.z), true); }
+    const f = live ? I.f * 6.5 : 0, w = live ? I.t * 4.6 : 0, idle = !I.f && !I.t; let grounded = 0;
+    for (const d of R.wheels) {
+      if (!d.joint || d.base !== R.main) continue;
+      d.joint.setMotorMaxForce((live ? (idle ? 0.3 : 1) * 2.7 * R.mass * d.r : 1.5));
+      d.joint.configureMotorVelocity(((f - flip * w * d.x) / d.r) * flip, 40);
+      if (this.touching(d.piece)) grounded++;
+    }
+    R.grounded = grounded;
+    // out as well when it cannot drive: no wheel on anything for a while. Being thrown or pushed about does not count
+    const stuck = live && !this.robots.some((r) => r.dead) && !(Math.abs(up.y) > 0.35 && R.wheels.some((d) => d.joint && d.base === R.main && this.touching(d.piece, true))); R.idle = stuck ? R.idle + STEP : Math.max(0, R.idle - STEP * 20); if (!R.idle) R.count = 0;
+    if (R.idle > 1 && (R.count || len(B.linvel()) < 1)) { R.count += STEP; if (R.count >= COUNT) { R.dead = true; this.fx.push({ type: 'dead', robot: R, p: B.worldCom(), counted: true }); } }
+    if (live && grounded >= 2 && Math.abs(up.y) > 0.5) { const err = clamp(w - B.angvel().y, -6, 6); if (I.t || Math.abs(B.angvel().y) > 0.4) B.applyTorqueImpulse(v3(0, err * R.mass * 4 * STEP, 0), true); }
+    if (live && I.up) { const a = cross(up, v3(0, 1, 0)), n = len(a), ax = n < 0.05 ? rot(q, v3(0, 0, 1)) : mul(a, 1 / n); B.applyTorqueImpulse(mul(sub(mul(ax, up.y > 0.97 ? 0 : ROLL * I.up), mul(B.angvel(), 1.6)), R.mass * 1.5 * STEP), true); }
+    // counts a flip once the robot has gone past its side
+    if (up.y < -0.3 && !R.isOver) { R.isOver = true; R.over++; this.fx.push({ type: 'flip', robot: R }); } else if (up.y > 0.4) R.isOver = false;
+  }
+  // does a wheel stand on the floor (or, with any, on whatever is not its own robot)?
+  touching(p, any = false) { let hit = false; const c = this.world.getCollider(p.handles[0]); if (c) this.world.contactPairsWith(c, (o) => { const w = this.owner.get(o.handle); if (!w || (any && w.piece.robot !== p.robot)) this.world.contactPair(c, o, (m) => { for (let i = 0; i < m.numContacts(); i++) if (m.contactDist(i) < 0.02) hit = true; }); }); return hit; }
+
+  // ---------- stepping ----------
+  step() {
+    this.world.gravity = { x: 0, y: -9.81 * this.tune.gravity, z: 0 }; this.time += STEP;
+    for (const R of this.robots) this.control(R);
+    for (const p of this.pieces) p.remember();
+    this.world.step(this.queue, this.hooks);
+    const hits = []; this.queue.drainContactForceEvents((e) => hits.push([e.collider1(), e.collider2(), e.totalForceMagnitude() * STEP]));
+    const dirty = new Set(); for (const h of hits) this.impact(h, dirty);
+    for (const p of dirty) if (!p.gone) { if (p.parts.length || p.wheel) p.rebuild(); else if (p !== p.robot?.main) this.drop(p); }
+    for (const p of [...this.pieces]) { p.snap(); if (!p.robot) p.age += STEP; if ((p.p1.y < -5 || (p.small && p.age > 9)) && p !== p.robot?.main) this.drop(p); }
+    const loose = [...this.pieces].filter((p) => p.small); for (const p of loose.slice(0, Math.max(0, loose.length - 60))) this.drop(p);
+  }
+  impact([h1, h2, J], dirty) {
+    const A = this.owner.get(h1), B = this.owner.get(h2), c1 = this.world.getCollider(h1), c2 = this.world.getCollider(h2); if (!c1 || !c2 || (!A && !B) || A?.piece.gone || B?.piece.gone) return;
+    let best = -1, pt = null, n = null;
+    this.world.contactPair(c1, c2, (m, flipped) => { for (let i = 0; i < m.numContacts(); i++) { const s = m.contactImpulse(i); if (s <= best) continue; best = s; const c = flipped ? c2 : c1; pt = add(c.translation(), rot(c.rotation(), m.localContactPoint1(i))); n = m.normal(); } });
+    const own = A && B && A.piece.robot && A.piece.robot === B.piece.robot; if (!pt) return;
+    if (own) for (const d of A.piece.robot.movers) if (d.type === 'hinge' && (d.piece === A.piece || d.piece === B.piece)) { d.kick = 0; d.halt = Math.min(d.halt, d.a); } // a hinge that runs into its own robot stops pushing
+    const rel = sub(A ? A.piece.velAt(pt) : v3(0, 0, 0), B ? B.piece.velAt(pt) : v3(0, 0, 0)), speed = len(rel), vn = Math.abs(dot(rel, n)); if (vn < 1.3 && speed < 9) return;
+    // energy of the hit; a fast blade that only scrapes along still bites
+    let E = 0.5 * J * (vn + (speed > 9 ? SCRAPE * (speed - vn) : 0)) * this.tune.damage; if (E < 15) return;
+    if (own) E *= OWN_HIT;
+    const weapon = (o) => o?.piece.robot?.movers.find((d) => d.piece === o.piece && (d.type === 'motor' ? d.on : d.kick)), wa = weapon(A), wb = weapon(B), over = (d) => d && d.type === 'hinge' && d.max > 1.4, cuts = (d) => d && (d.type === 'motor' || d.max > 1.4) && this.rate(d) > 8;
+    if (!own) { if ([wa, wb].some((d) => over(d) && this.rate(d) > 8)) E *= SWING; else if ([wa, wb].some((d) => d?.type === 'hinge' && !over(d))) E *= THROW; }
+    for (const [o, d] of [[A, wa], [B, wb]]) if (d?.type === 'motor') o.piece.robot.brace = 0.5;
+    const wear = (o, mine, theirs) => (own || !o?.part || o.part.core ? 1 : theirs ? (cuts(theirs) ? CHEW : 1) : mine ? EDGE : 1);
+    const ha = A ? MATERIALS[A.mat].hard : 1.5, hb = B ? MATERIALS[B.mat].hard : 1.5;
+    if (A) this.hurt(A, (wear(A, wa, wb) * E * hb) / (ha + hb), J, pt, rel, dirty, !B);
+    if (B) this.hurt(B, (wear(B, wb, wa) * E * ha) / (ha + hb), J, pt, rel, dirty, !A);
+    if (E > 40) this.fx.push({ type: 'hit', own, p: pt, e: E, soft: A?.mat === 'rubber' || B?.mat === 'rubber', robots: [A?.piece.robot, B?.piece.robot] });
+  }
+  hurt({ piece: P, part, chunk }, E, J, pt, rel, dirty, arena = false) {
+    const R = P.robot;
+    if (!part) { const w = R?.wheels.find((q) => q.piece === P); if (w?.joint && (w.hp -= E * (arena ? 0.12 : 0.25)) <= 0) { this.unlink(w); this.free(P, 'Wheel'); this.unjam(R); } return; }
+    if (!P.parts.includes(part)) return;
+    if (part.vital && !part.core) { const d = R?.movers.find((q) => q.piece === P && q.joint), base = d?.base.parts.find((q) => q.key === d.seat); if (base) this.hurt({ piece: d.base, part: base }, E, 0, pt, rel, dirty); return; } // the plate of a motor or hinge passes it on
+    if (part.core) { if (!R || R.dead) return; if (arena) E *= FALL; R.hp = Math.max(0, R.hp - E); R.health = R.hp / R.maxHp; part.wear = 1 - R.health; }
+    const l = P.local(pt), M = MATERIALS[part.mat], dist = (c) => Math.hypot(c.c[0] - l.x, c.c[1] - l.y, c.c[2] - l.z), c = chunk && part.state.includes(chunk) ? chunk : part.state.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+    if (part.extra === 1 && !part.core) E *= 1.6; // armour cracks before the frame gives up
+    c.hp -= E; part.hurt += E;
+    // dent: the chunk is pushed in the way it was hit, and its neighbours a little
+    const into = rot(conj(P.body.rotation()), rel), s = len(into) || 1, in3 = [into.x / s, into.y / s, into.z / s], sign = Math.sign(in3[0] * (0 - c.c[0]) + in3[1] * (0.2 - c.c[1]) + in3[2] * (0 - c.c[2])) || 1;
+    const most = part.core ? 0.045 : 0.03, deep = part.core ? Math.min(0.03, (0.12 * E) / R.maxHp) : Math.min(0.022, (0.022 * E) / (M.tough * part.extra)); for (const o of part.state) { const k = o === c ? 1 : 0.35 * Math.exp(-4 * Math.hypot(o.c[0] - c.c[0], o.c[1] - c.c[1], o.c[2] - c.c[2])); o.off = o.off.map((v, i) => clamp(v + in3[i] * sign * deep * k, -most, most)); }
+    P.version = ++stamp;
+    if (P.kind === 'loose') return;
+    if (part.core) { if (!R.hp) { R.dead = true; this.fx.push({ type: 'dead', robot: R, p: pt }); this.burst(R, l, rel); dirty.add(P); } return; }
+    if (J > part.hold || (part.state.length <= part.full / 2 && c.hp <= 0)) { this.tear(P, part, rel); if (R) R.lost++; dirty.add(P); this.fx.push({ type: 'off', p: pt, name: part.name, robot: R }); return; }
+    if (c.hp <= 0 && part.state.length > 1) { part.state.splice(part.state.indexOf(c), 1); this.shed(P, [{ ...part, state: [c] }], rel, true); dirty.add(P); this.fx.push({ type: 'chunk', p: pt }); }
+  }
+  // the core breaks: the side that was hit flies apart and takes along whatever is mounted there
+  burst(R, l, rel) {
+    const P = R.main, core = R.core, far = (c, q) => Math.hypot(c.c[0] - q.x, c.c[1] - q.y, c.c[2] - q.z), order = [...core.state].sort((a, b) => far(a, l) - far(b, l)), off = new Set(order.slice(0, Math.ceil(order.length / 2)));
+    const goes = (q) => off.has(core.state.reduce((a, b) => (far(b, q) < far(a, q) ? b : a))), mid = (p) => { const [x, y, z] = centre(p.poly); return v3(x, y, z); };
+    for (const p of P.parts.filter((q) => q.on === core.key && goes(mid(q)))) if (P.parts.includes(p)) this.tear(P, p, rel);
+    for (const w of R.wheels) if (w.joint && w.base === P && goes(w)) { this.unlink(w); this.free(w.piece, null); }
+    core.state = core.state.filter((c) => !off.has(c)); for (const c of off) this.shed(P, [{ ...core, core: false, state: [c] }], rel); this.unjam(R);
+  }
+  unlink(d) { if (d.joint) this.world.removeImpulseJoint(d.joint, true); d.joint = null; }
+  // a part comes off together with everything that was mounted on it
+  tear(P, part, rel) {
+    const R = P.robot, gone = new Set([part.key]), root = part.key.split('/')[0]; if (part.key === root) for (let n = -1; n !== gone.size;) { n = gone.size; for (const p of P.parts) if (gone.has(p.on)) gone.add(p.key); }
+    const list = P.parts.filter((p) => gone.has(p.key)); P.parts = P.parts.filter((p) => !gone.has(p.key)); this.shed(P, list, rel);
+    if (R) for (const d of [...R.movers, ...R.wheels]) if (d.joint && gone.has(d.seat || d.on)) { this.unlink(d); this.free(d.piece, null); }
+    if (R) this.unjam(R);
+  }
+  // turns parts into a loose body that keeps moving the way it was
+  shed(P, parts, rel, small = false) {
+    const n = this.track(new Piece(this, null, 'loose', parts)); n.from = P.robot || P.from; n.small = small; n.spawn(P.body.translation(), P.body.rotation());
+    const r = () => Math.random() - 0.5, v = P.velAt(n.body.worldCom()); n.body.setLinvel(v3(v.x + rel.x * 0.1 + r() * 2, v.y + 1 + Math.random() * 1.5, v.z + rel.z * 0.1 + r() * 2), true); n.body.setAngvel(add(P.w, v3(r() * 8, r() * 8, r() * 8)), true); n.p0 = P.p0; n.q0 = P.q0;
+  }
+  free(P, name) {
+    const R = P.robot; if (!R) return; P.from = R; R.pieces.delete(P); P.robot = null; P.kind = 'loose'; for (const h of P.handles) this.world.getCollider(h)?.setCollisionGroups(P.groups());
+    for (const d of [...R.movers, ...R.wheels]) if (d.joint && d.base === P) { this.unlink(d); this.free(d.piece, null); }
+    if (name) this.fx.push({ type: 'off', p: P.body.worldCom(), name, robot: R });
+  }
+  takeFx() { const f = this.fx; this.fx = []; return f; }
+  destroy() { this.queue.free(); this.world.free(); }
+}
