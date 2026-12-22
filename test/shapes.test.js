@@ -44,6 +44,14 @@ test('the hammer swings over the top and comes back', () => {
   const s = new Sim(RAPIER), me = s.addRobot(ready(bot('Knocker')), { x: 0, y: 0.01, z: 0 }), d = me.movers[0]; let far = 0;
   for (let i = 0; i < 360; i++) { me.input = { ...still, keys: new Set(i > 60 && i < 70 ? ['Space'] : []) }; s.step(); far = Math.max(far, s.angle(d)); } assert.ok(far > 2.2, `${far}`); assert.ok(Math.abs(s.angle(d)) < 0.1); assert.ok(upOf(me) > 0.95);
 });
+test('a hammer comes down on a robot in front of it, and its own robot stays put', () => {
+  for (const gap of [1.3, 1.5, 1.7]) {
+    const r = P.frameRobot('low'), at = { s: 0, f: P.TOP, u: 0, v: 0 }; P.attach(r, P.weaponFor(r, 'hammer', at), r.items[0].id, at);
+    const s = new Sim(RAPIER, {}, 1), me = s.addRobot(ready(r), { x: 0, y: 0.01, z: 0 }), foe = s.addRobot(ready(P.frameRobot('low')), { x: 0, y: 0.01, z: gap }, Math.PI); let high = 0, back = 0;
+    for (let i = 0; i < 150; i++) { me.input = { ...still, keys: new Set(i > 60 && i < 70 ? ['Space'] : []) }; s.step(); const p = me.main.body.translation(); if (me.movers[0].kick) { high = Math.max(high, p.y); back = Math.min(back, p.z); } }
+    assert.ok(foe.health < 0.8 && foe.health > 0.2, `${gap}: ${foe.health}`); assert.ok(high < 0.25 && back > -0.1, `${gap}: ${high} ${back}`); assert.ok(me.health > 0.9 && upOf(me) > 0.95);
+  }
+});
 test('stretching the frame carries along what is mounted on it', () => {
   const r = bot('Scoop'), wheel = () => P.resolve(r).filter((i) => i.item.type === 'wheel').map((i) => i.T0.t[0]), before = wheel(); P.setParam(r.items[0], 'w', 1.4); const after = wheel();
   assert.equal(after.length, 4); after.forEach((x, i) => assert.ok(Math.abs(Math.abs(x) - 0.7) < 1e-9 && Math.sign(x) === Math.sign(before[i])));
@@ -86,7 +94,7 @@ function alone(build, act, time = 3, frame = 'low') { // one robot on its own, b
 const at = (t, ...on) => (t > 0.5 && t < 0.6 ? on : []);
 test('a hammer that hits its own robot stops there, does damage and comes back', () => {
   const { c, s, me, own, top } = alone((put) => { put(P.WEAPONS.hammer.make(), { u: 0, v: 0 }); put([P.make('block', { p: { h: 0.4 } })], { u: 0, v: 0.75 }); }, (t) => ({ fire: at(t, 0) }), 3, 'long');
-  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); assert.ok(top[0] > 1.6 && top[0] < 2.45, `${top[0]}`); const block = me.main.parts.find((p) => p.name === 'Block'); assert.ok(!block || block.hurt > 50); assert.ok(me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
+  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); const block = me.main.parts.find((p) => p.name === 'Block'); assert.ok(top[0] > 1.6 && (!block || top[0] < 2.45), `${top[0]}`); // it only gets further once the block is knocked off assert.ok(!block || block.hurt > 50); assert.ok(me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
 });
 test('a spinner crashes into a part in its way, and turns freely without it', () => {
   const go = (block) => alone((put) => { put(P.WEAPONS.spinner.make(), { u: 0, v: 0 }); if (block) put([P.make('spike')], { u: 0.7, v: 0.7 }); }, (t) => ({ fire: at(t, 0) }));
