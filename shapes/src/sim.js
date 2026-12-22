@@ -2,8 +2,10 @@
 import { MATERIALS, coreHealth } from './materials.js';
 import { pointsOf, centre, volume, random } from './geom.js';
 import { jaw, letGo, forget } from './jaws.js';
+import { Traps } from './traps.js';
+import { STEP, HALF } from './space.js';
 
-export const STEP = 1 / 120, HALF = 9;
+export { STEP, HALF };
 export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
 const G_ENV = 1, G_LOOSE = 2, G_BIT = 4;
 export const COUNT = 10; // seconds a robot may lie there without being able to drive
@@ -77,15 +79,16 @@ class Piece {
 }
 
 export class Sim {
-  constructor(RAPIER, tune = {}, seed = Date.now()) { // the same seed gives the same fight
+  constructor(RAPIER, tune = {}, seed = Date.now(), arena = null, quiet = false) { // the same seed gives the same fight. arena: one with traps, see traps.js
     this.random = random(seed);
     Object.assign(this, { R: RAPIER, tune: { ...TUNE, ...tune }, owner: new Map(), pieces: new Set(), robots: [], fx: [], time: 0 });
     this.world = new RAPIER.World({ x: 0, y: -9.81 * this.tune.gravity, z: 0 }); this.world.timestep = STEP; this.world.numSolverIterations = 8;
     this.queue = new RAPIER.EventQueue(true); this.hooks = { filterContactPair: (a, b) => (this.collides(this.owner.get(a), this.owner.get(b)) ? RAPIER.SolverFlags.COMPUTE_IMPULSE : null), filterIntersectionPair: () => true };
-    const env = (hx, hy, hz, x, y, z, grip) => this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(grip).setRestitution(0.1).setCollisionGroups(((G_ENV << 16) | 0xffff) >>> 0));
-    env(HALF + 1, 0.5, HALF + 1, 0, -0.5, 0, 1);
+    const env = this.slab = (hx, hy, hz, x, y, z, grip) => this.world.createCollider(this.solid(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(grip)));
+    if (arena) this.traps = new Traps(this, arena, quiet); else env(HALF + 1, 0.5, HALF + 1, 0, -0.5, 0, 1);
     for (const s of [1, -1]) { env(0.5, 15, HALF + 1, s * (HALF + 0.5), 15, 0, 0.3); env(HALF + 1, 15, 0.5, 0, 15, s * (HALF + 0.5), 0.3); } // far taller than they look, so nothing is thrown out
   }
+  solid(desc) { return desc.setRestitution(0.1).setCollisionGroups(((G_ENV << 16) | 0xffff) >>> 0); } // part of the arena
   addRobot(def, pos, yaw = 0, weight = 1) {
     const slot = [0, 1, 2].find((i) => !this.robots.some((r) => r.slot === i)), q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
     const R = { def, slot, weight, input: { f: 0, t: 0, lift: false, keys: new Set(), up: false }, wheels: [], movers: [], groups: new Map(), pieces: new Set(), health: 1, dead: false, lost: 0, over: 0, idle: 0, count: 0 }, core = def.parts.find((p) => p.core); R.hp = R.maxHp = coreHealth(core.mat, volume(core.poly));
@@ -186,7 +189,7 @@ export class Sim {
       const rate = this.rate(d), quick = rate * (d.type === 'slide' ? 1 : d.radius) > 5; d.fast = Math.max(rate, (d.fresh && d.fast) || 0); // the best speed of this swing, before the hit slows it down
       if (quick !== !!d.quick) { d.quick = quick; d.piece.body.enableCcd(!quick); d.piece.body.setSoftCcdPrediction(quick ? AHEAD : 0); }
     }
-    this.world.step(this.queue, this.hooks);
+    this.traps?.step(); this.world.step(this.queue, this.hooks);
     for (const R of this.robots) this.settle(R);
     const hits = []; this.queue.drainContactForceEvents((e) => hits.push([e.collider1(), e.collider2(), e.totalForceMagnitude() * STEP]));
     const dirty = new Set(); for (const h of hits) this.impact(h, dirty);
@@ -196,6 +199,7 @@ export class Sim {
   }
   // help: a big hit still throws a robot over, but not up to the roof or into a blur. Not for weapons: a hammer has to rise that fast
   settle(R) {
+    if (this.time < R.flung) return; // a floor flipper may throw higher
     for (const p of R.pieces) if (p.kind !== 'moving') { const v = p.body.linvel(); if (v.y > RISE) p.body.setLinvel(v3(v.x, RISE + (v.y - RISE) * 0.5, v.z), true); }
     const w = R.main.body.angvel(), n = len(w); if (n > TUMBLE && !R.pace) R.main.body.setAngvel(mul(w, (TUMBLE + (n - TUMBLE) * 0.8) / n), true);
   }
@@ -210,6 +214,7 @@ export class Sim {
     // energy of the hit; a fast blade that only scrapes along still bites
     let E = 0.5 * J * (vn + (speed > 9 ? SCRAPE * (speed - vn) : 0)) * this.tune.damage; if (E < 15) return;
     if (own) E *= OWN_HIT;
+    const trap = A?.trap || B?.trap; if (trap) { E = Math.min(E * trap.bite, trap.most); J = Math.min(J, trap.pull); }
     const weapon = (o) => o?.piece.robot?.movers.find((d) => d.piece === o.piece && (d.type === 'motor' ? d.on : d.fresh)), wa = weapon(A), wb = weapon(B), over = (d) => d && d.type === 'hinge' && d.act !== 'flip' && d.max > 1.4, punch = (d) => d?.type === 'slide' && d.fast > 3, cuts = (d) => punch(d) || (d && (d.type === 'motor' || over(d)) && d.fast > 8); // fast: the speed before this hit, which can stop a heavy bar dead
     if (!own) { if ([wa, wb].some((d) => over(d) && d.fast > 8)) E = Math.min(E * SWING, SMASH); else if (punch(wa) || punch(wb)) E = Math.min(E * PUNCH, SMASH); else if ([wa, wb].some((d) => d?.type === 'hinge' && !over(d))) E *= THROW; else if (!wa && !wb && A?.piece.robot && B?.piece.robot) E *= RAM; }
     if (!own && A?.piece.robot && B?.piece.robot) for (const d of [wa, wb]) if (d && d.type !== 'motor') { E = Math.min(E, SMASH - (d.spent || 0)); d.spent = (d.spent || 0) + E; if (E <= 0) return; }

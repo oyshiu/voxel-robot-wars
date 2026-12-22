@@ -205,4 +205,5 @@ export function stage(scene) {
     put(A * 2 + 0.5, 0.75, 0.25, 0.375, A + 0.125, wall); put(A * 2, 0.16, 0.02, 0.62, A - 0.011, band); put(A * 2, 2.2, 0.03, 1.85, A + 0.1, glass);
     for (let x = -A; x <= A; x += A / 3) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3, 0.2), wall); p.position.set(x, 1.5, A + 0.15); g.add(p); }
   }
+  return f;
 }

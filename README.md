@@ -16,7 +16,11 @@ Browser game about building combat robots from stretchable parts and testing the
   - `sim.js`, `arena.js`, `dummy.js`: physics, damage, the test arena and the crash dummy
   - `editor.js`, `view.js`, `main.js`, `index.html`: what you see
   - `jaws.js`: how grabbers and crushers take hold, bite and let go. A mover either spins (`motor`), swings (`hinge`, which can swing, flip, crush or grab) or punches (`slide`); see `move` in `TYPES` and `ACTS` in `parts.js`
+  - `traps.js`: the arena traps, what an arena is made of, and how the computer driver gets round them. `trapview.js` draws them, `maker.js` is the arena editor. A simulator without an arena does not touch any of it
   - `pilot.js`, `share.js`: drives a robot by itself; robots as a text code to share or back up
+  - `match.js`: the rules of a 3-round match as plain data: picks, counter-picks, the secret round, the referee, and `play()`, which runs a match between any two players and any way of fighting. It knows nothing about screens or who controls a side. `summary()` is what a finished match reports; `finish` in `main.js` receives it
+  - `coach.js`, `matchups.js`: which robots the computer brings and sends in, and the test fights it learned that from
+  - `matchview.js`: the screens of a match
 - `tools/fights.mjs`: the fight simulator
 - `v0/`: the first prototype, kept playable
 - `test/`: automated checks of the physics and the example robots
@@ -27,8 +31,9 @@ Browser game about building combat robots from stretchable parts and testing the
 - `npm run build:shapes` builds the shapes version to `shapes/dist/index.html`.
 - `npm run build:v0` builds the old version to `v0/dist/index.html`.
 - `npm test` runs the checks.
-- `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Run both after adding or changing a part.
-- `npm run speed` measures one heavy fight against a budget for a mid-range phone. Add `-- --page` after a build to also count what there is to draw. Run it after changing the physics or the look.
+- `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Run both after adding or changing a part. Add `-- --arena classic` to fight in an arena with traps.
+- `npm run matchups` fights the ready-built robots and writes `matchups.js`. Run it after tuning robots or weapons, or the computer picks by old results.
+- `npm run speed` measures one heavy fight against a budget for a mid-range phone. Add `-- --page` after a build to also count what there is to draw. Add `-- --traps` for an arena full of traps. Run it after changing the physics or the look.
 - `npm run hits` checks that what you see is what happens: weapons drawn inside the other robot without a hit, how deep they get, and hits where nothing touches. Add `-- --examples` for the example robots.
 
 ## Tuning

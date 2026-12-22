@@ -1,5 +1,6 @@
 // Drives a robot by itself: comes at the other robot, uses each of its weapons the way it is meant to be used, and gets back up after a flip.
 import { STEP } from './sim.js';
+import { route, brink, openPit, over } from './traps.js';
 const PATIENCE = 2; // seconds a robot backs off with a slow weapon before it attacks anyway
 const turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const jaws = (q) => q.act === 'grab' || q.act === 'crush';
@@ -9,7 +10,7 @@ export function pilot(sim, F, M, { fights = true, phase = 0 } = {}) {
   F.upside = up < 0.4 && !(fights && drives) ? (F.upside || 0) + STEP : 0; I.keys.clear(); I.lift = false;
   I.up = F.upside > 1.5 ? (fights ? 1 : 1.8) : 0; if (I.up && F.upside % 1.3 < 0.1) for (const q of F.movers) if (q.type !== 'motor') I.keys.add(q.bind); // weapons help to push off the floor
   if (!fights || F.dead) { I.f = I.t = 0; return; }
-  const p = B.translation(), m = M.main.body.translation(), dx = m.x - p.x, dz = m.z - p.z, d = turnBy(Math.atan2(dx, dz) - Math.atan2(2 * (r.x * r.z + r.w * r.y), 1 - 2 * (r.x * r.x + r.y * r.y)));
+  const p = B.translation(), m = M.main.body.translation(), dx = m.x - p.x, dz = m.z - p.z, face = Math.atan2(2 * (r.x * r.z + r.w * r.y), 1 - 2 * (r.x * r.x + r.y * r.y)), d = turnBy(Math.atan2(dx, dz) - face);
   I.t = Math.max(-0.7, Math.min(0.7, d * 2)); I.f = Math.abs(d) < 0.6 ? (Math.sin(t * 1.8 + phase) > -0.4 ? 0.8 : -0.8) : 0;
   const gap = Math.hypot(dx, dz), slow = F.movers.some((q) => q.type === 'motor' && q.joint && !q.jammed && sim.rate(q) < sim.top(q) * 0.45);
   F.wait = slow ? (F.wait || 0) + STEP : 0; if (I.f && slow && gap < 4 && F.wait < PATIENCE) I.f = -0.8; // a spinner that was stopped keeps clear until it is up to speed again
@@ -23,4 +24,13 @@ export function pilot(sim, F, M, { fights = true, phase = 0 } = {}) {
   };
   for (const q of F.movers) if (q.joint && (q.type === 'motor' ? !q.on && t > 0.5 : !I.up && ready(q))) I.keys.add(q.bind);
   if (held) { I.lift = true; I.f = 0.8; I.t *= 0.3; } // got it: pick it up and drive it into the wall
+  if (sim.traps) mind(sim, F, M, face, held);
 }
+// the arena has traps: drive round them, carry what it holds to an open pit, and never go over the edge
+function mind(sim, F, M, face, held) {
+  const I = F.input, B = F.main.body, p = B.worldCom(), m = M.main.body.worldCom(), pit = openPit(sim.traps, p), turn = (to) => turnBy(Math.atan2(to.x - p.x, to.z - p.z) - face);
+  if (held && pit) { if (over(pit, m)) for (const q of F.movers) if (q.hold) { q.tired = 1; I.keys.delete(q.bind); } I.t = clamp(turn(pit) * 2, 0.6); I.f = Math.abs(turn(pit)) < 0.8 ? 0.8 : 0.3; }
+  else if (!held) { const way = route(sim.traps, p, m); if (way !== m) { const d = turn(way); I.t = clamp(d * 2, 0.8); I.f = Math.abs(d) < 0.7 ? 0.8 : 0; } }
+  const edge = brink(sim.traps, p, B.linvel()); if (edge) { const d = turn(edge); I.f = Math.abs(d) < Math.PI / 2 ? -1 : 1; I.t = clamp(Math.sin(d) * (Math.abs(d) < Math.PI / 2 ? -1 : 1), 0.4); } // away from the edge first
+}
+const clamp = (v, most) => Math.max(-most, Math.min(most, v));

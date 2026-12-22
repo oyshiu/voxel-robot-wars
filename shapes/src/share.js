@@ -2,6 +2,7 @@
 import { TYPES, ACTS, moveOf, KEYS, PAINTS, make, stamp, uid, resolve, solidsOf } from './parts.js';
 import { MATERIALS } from './materials.js';
 import { cleanLivery } from './livery.js';
+import { cleanArena } from './traps.js';
 
 const HEAD = 'ROBOT1.', PLAIN = 'ROBOT0.', MOST = 400000, PARTS = 300, COPIES = 800;
 const through = async (bytes, stream, cap = Infinity) => {
@@ -15,6 +16,12 @@ const toBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '
 export async function pack(robots) {
   const slim = robots.map((r) => { const n = new Map(r.items.map((i, k) => [i.id, k])); return { n: r.name, c: r.livery, i: r.items.map(({ id, on, ...i }) => ({ ...i, on: n.get(on) ?? null })) }; }), raw = new TextEncoder().encode(JSON.stringify(slim));
   return typeof CompressionStream === 'undefined' ? PLAIN + toText(raw) : HEAD + toText(await through(raw, new CompressionStream('deflate-raw')));
+}
+// arenas travel the same way, one at a time
+export async function packArena({ name, traps }) { const raw = new TextEncoder().encode(JSON.stringify({ name, traps })); return typeof CompressionStream === 'undefined' ? `ARENA0.${toText(raw)}` : `ARENA1.${toText(await through(raw, new CompressionStream('deflate-raw')))}`; }
+export async function unpackArena(text) {
+  const t = String(text).replace(/\s+/g, ''), at = t.search(/ARENA[01]\./); if (at < 0 || t.length > MOST) throw new Error('not an arena code');
+  const body = toBytes(t.slice(at + 7).match(/^[\w-]*/)[0]), a = cleanArena(JSON.parse(new TextDecoder().decode(t[at + 5] === '1' ? await through(body, new DecompressionStream('deflate-raw'), MOST) : body))); if (!a) throw new Error('no arena in it'); return cleanArena({ ...a, id: null });
 }
 // Nothing in a code is trusted: every number is brought back into its range and unknown parts are left out
 export async function unpack(text) {

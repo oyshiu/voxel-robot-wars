@@ -49,10 +49,10 @@ const gritGoblin = (id, name) => {
   return r;
 };
 const ceilingFan = (id, name) => {
-  const r = start(id, name, { w: 0.9, l: 0.9, h: 0.2, front: 0.1, back: 0.1 }, { r: 0.14, w: 0.12 }), f = r.items[0];
-  const mast = add(r, f, part('block', { w: 0.16, l: 0.16, h: 0.3, top: 0.8 }), top(r));
-  const m = add(r, mast, part('motor', { r: 0.11 }), { s: 0, f: 4, u: 0, v: 0 });
-  add(r, m, part('bar', { l: 1.6, w: 0.14, h: 0.05, end: 0.4 }, { mat: 'alu', paint: WHITE }));
+  const r = start(id, name, { w: 0.9, l: 1, h: 0.24, front: 0.1, back: 0.1 }, { r: 0.14, w: 0.12 }), f = r.items[0];
+  const mast = add(r, f, part('block', { w: 0.2, l: 0.2, h: 0.12, top: 0.9 }, { mat: 'steel' }), top(r, 0, 0.12));
+  const m = add(r, mast, part('motor', { r: 0.12 }, { tilt: -10 }), { s: 0, f: 4, u: 0, v: 0 });
+  add(r, m, part('bar', { l: 1.7, w: 0.16, h: 0.08, end: 0.5 }, { paint: WHITE }));
   add(r, f, part('bumper', { w: 0.9, l: 0.12, h: 0.08 }), { s: 0, f: NOSE, u: 0, v: 0.2 });
   return r;
 };
@@ -68,7 +68,7 @@ const tinTiger = (id, name) => {
   return r;
 };
 const swirlSnapper = (id, name) => {
-  const r = start(id, name, { w: 0.85, l: 1.1, h: 0.18, front: 0.15, back: 0.1 }, { r: 0.14, w: 0.11 }), f = r.items[0];
+  const r = start(id, name, { w: 0.85, l: 1.1, h: 0.2, front: 0.15, back: 0.1 }, { mat: 'titanium', r: 0.14, w: 0.11 }), f = r.items[0];
   const m = add(r, f, part('motor', { r: 0.13 }), top(r, 0, 0.3));
   add(r, m, part('disc', { r: 0.42, h: 0.05, teeth: 2, bite: 0.12 }, { paint: WHITE }));
   add(r, f, part('block', { w: 0.5, l: 0.24, h: 0.07, top: 0.6 }), top(r, 0, -0.3));
@@ -79,8 +79,8 @@ const thwackBadger = (id, name) => {
   const r = start(id, name, { w: 0.9, l: 1.2, h: 0.2, front: 0.25, back: 0.15 }, { r: 0.16, w: 0.13 }), f = r.items[0];
   const h = add(r, f, part('hinge', { w: 0.24, h: 0.18 }, { spin: 180, max: 180 }), top(r, 0, -0.08));
   const a = add(r, h, part('arm', { l: 1.05, w: 0.08, h: 0.07, end: 0.8 }));
-  add(r, a, part('head', { w: 0.2, l: 0.18, h: 0.22, tip: 0.3 }, { paint: RED }), { s: 0, f: 4, u: 0, v: 0.86 });
-  add(r, f, part('wedge', { w: 0.9, l: 0.35, h: 0.2 }, { paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.6 });
+  add(r, a, part('head', { w: 0.18, l: 0.16, h: 0.2, tip: 0.3 }, { paint: RED }), { s: 0, f: 4, u: 0, v: 0.86 });
+  add(r, f, part('wedge', { w: 0.7, l: 0.3, h: 0.16 }, { mat: 'alu', paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.6 });
   add(r, f, part('plate', { w: 0.14, l: 0.7, h: 0.03 }, { mat: 'steel' }), top(r, 0.36, -0.05), { mirror: true });
   return r;
 };
@@ -122,14 +122,14 @@ function drum(r, z, { width, axle, radius, teeth, bite, mat, arm }) {
 }
 const bullBlender = (id, name) => {
   const r = start(id, name, { w: 0.8, l: 1, h: 0.18, front: 0.05, back: 0.25 }, { r: 0.16, w: 0.13, along: [0.7, -0.45] }), f = r.items[0];
-  drum(r, 0.2, { width: 0.36, axle: 0.5, radius: 0.13, teeth: 2, bite: 0.05, mat: 'steel', arm: 0.3 }).paint = RED;
+  drum(r, 0.2, { width: 0.36, axle: 0.5, radius: 0.13, teeth: 2, bite: 0.04, mat: 'alu', arm: 0.3 }).paint = RED;
   add(r, f, part('plate', { w: 0.7, l: 0.3, h: 0.03 }, { mat: 'steel' }), top(r, 0, -0.12));
   add(r, f, part('spike', { h: 0.22, r: 0.05 }, { paint: WHITE }), top(r, 0.28, -0.15), { mirror: true });
   add(r, f, part('wedge', { w: 0.8, l: 0.2, h: 0.14 }), { s: 0, f: TAIL, u: 0, v: 0.3 });
   return r;
 };
 const cementMixer = (id, name) => {
-  const r = start(id, name, { w: 1, l: 1.1, h: 0.2, front: 0.1, back: 0.2 }, { r: 0.16, w: 0.12, along: [0.75, -0.55] }), f = r.items[0];
+  const r = start(id, name, { w: 1, l: 1, h: 0.18, front: 0.1, back: 0.2 }, { r: 0.16, w: 0.12, along: [0.75, -0.55] }), f = r.items[0];
   drum(r, 0.22, { width: 0.66, axle: 0.84, radius: 0.13, teeth: 4, bite: 0.04, mat: 'alu', arm: 0.5 }).paint = WHITE;
   add(r, f, part('block', { w: 0.6, l: 0.4, h: 0.2, top: 0.6 }), top(r, 0, -0.2));
   add(r, f, part('bumper', { w: 0.8, l: 0.1, h: 0.08 }), { s: 0, f: 0, u: 0, v: 0.6 });
@@ -137,10 +137,10 @@ const cementMixer = (id, name) => {
   return r;
 };
 const spinCyclone = (id, name) => {
-  const r = start(id, name, { w: 0.6, l: 0.6, h: 0.16, front: 0, back: 0 }, { r: 0.13, w: 0.1, along: [0.55, -0.55] }), f = r.items[0];
+  const r = start(id, name, { w: 0.68, l: 0.68, h: 0.2, front: 0, back: 0 }, { r: 0.13, w: 0.1, along: [0.55, -0.55] }), f = r.items[0];
   for (const z of [0.25, -0.25]) add(r, f, part('block', { w: 0.1, l: 0.08, h: 0.04, top: 0.6 }, { mat: 'plastic' }), { s: 0, f: 2, u: 0, v: z / 0.3 });
   const [m, d] = mechanism(r, 'shell', 0);
-  m.p.r = 0.13; m.speed = 80; d.mat = 'alu'; Object.assign(d.p, { teeth: 2, bite: 0.1 });
+  m.p.r = 0.14; m.speed = 80; d.mat = 'titanium'; Object.assign(d.p, { teeth: 2, bite: 0.1 });
   add(r, d, part('dome', { r: 0.16, h: 0.08, top: 0.6 }), { s: 0, f: 1, u: 0, v: 0 });
   return r;
 };
@@ -157,7 +157,7 @@ const brickBulldog = (id, name) => {
   const r = start(id, name, { w: 0.9, l: 1, h: 0.2, front: 0.2, back: 0.2 }, { mat: 'steel', r: 0.17, w: 0.2 }), f = r.items[0];
   add(r, f, part('wedge', { w: 1, l: 0.3, h: 0.18 }, { paint: WHITE }), { s: 0, f: NOSE, u: 0, v: 0.3 });
   add(r, f, part('wedge', { w: 0.8, l: 0.25, h: 0.18 }), { s: 0, f: TAIL, u: 0, v: 0.3 });
-  const ram = mechanism(r, 'pusher', -0.22); ram[2].p.w = 0.6; ram[2].paint = RED;
+  const ram = mechanism(r, 'pusher', -0.22); ram[2].p.w = 0.5; ram[2].paint = RED;
   add(r, f, part('block', { w: 0.24, l: 0.5, h: 0.14, top: 0.8 }, { mat: 'steel' }), top(r, 0.3, -0.05), { mirror: true });
   add(r, f, part('spike', { h: 0.1, r: 0.04 }, { paint: WHITE }), { s: 0, f: SLOPE, u: 0.6, v: 0 }, { mirror: true });
   return r;
