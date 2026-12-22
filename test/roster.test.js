@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Sim } from '../shapes/src/sim.js';
-import { roster, stock, KINDS, WAITING } from '../shapes/src/roster.js';
+import { roster, stock, KINDS } from '../shapes/src/roster.js';
 import { inspect } from '../shapes/src/check.js';
 import { restore, toDef, LIMIT } from '../shapes/src/parts.js';
 import { pack, unpack } from '../shapes/src/share.js';
@@ -11,7 +11,8 @@ import { alone, fight } from '../tools/fights.mjs';
 await RAPIER.init();
 
 test('every ready-built robot has its own name and id, and a known kind', () => {
-  const all = [...roster.map((q) => q.name), ...WAITING.map((w) => w[0])];
+  const all = roster.map((q) => q.name);
+  assert.equal(roster.length, 20); for (const k of KINDS) assert.equal(roster.filter((q) => q.kind === k).length, 2, k);
   assert.equal(new Set(all).size, all.length); assert.equal(new Set(roster.map((q) => q.id)).size, roster.length);
   for (const q of roster) assert.ok(KINDS.includes(q.kind), q.name);
   assert.deepEqual(stock('rb-grit-goblin'), stock('rb-grit-goblin')); assert.equal(stock('nope'), undefined);
