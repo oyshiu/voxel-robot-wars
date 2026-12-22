@@ -10,11 +10,13 @@ import { inspect } from './check.js';
 import { Editor } from './editor.js';
 import { pack, unpack } from './share.js';
 import { Arena } from './arena.js';
+import { picker } from './picker.js';
+import { stock } from './roster.js';
 import { skin, paintMaterial, wheelMesh } from './view.js';
-import { LIVERIES, liveryOf, dress } from './livery.js';
+import { LIVERIES, liveryOf, dress, colourOf, patternOf } from './livery.js';
 
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-let mode = 'loading', ed, arena;
+let mode = 'loading', ed, arena, bots;
 
 // ---------- saving ----------
 const STORE = 'vrw-shapes'; let robots = [], current = 0, lib = [], target = 'dummy', seen = false;
@@ -39,11 +41,11 @@ function lookShop() { const wide = innerWidth > 700 ? innerWidth : 0, left = wid
 
 // ---------- pictures for the buttons ----------
 let studio; const shots = new Map();
-function picture(items, key) {
+function picture(items, key, livery) {
   if (shots.has(key)) return shots.get(key);
   if (!studio) { const c = document.createElement('canvas'); c.width = c.height = 144; const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.1; const s = new THREE.Scene(), d = new THREE.DirectionalLight(0xffffff, 2.6); d.position.set(3, 6, 4); s.add(d); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; studio = { c, r, s, cam: new THREE.PerspectiveCamera(24, 1, 0.05, 50) }; }
   const g = new THREE.Group(), T2 = (T) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T.x), new THREE.Vector3(...T.y), new THREE.Vector3(...T.z)).setPosition(...T.t);
-  for (const { item, T0 } of resolve({ items })) { const t = TYPES[item.type], sub = new THREE.Group(); sub.applyMatrix4(T2(T0)); if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? t.color); w.rotation.z = Math.PI / 2; sub.add(w); } else { const S = solidsOf(item, T0); for (const s of [...S.fixed, ...S.plate]) sub.add(new THREE.Mesh(skin(s.poly, s.mat || item.mat, s.mat ? s.color : item.paint ?? s.color ?? t.color), paintMaterial(s.mat || item.mat))); } g.add(sub); }
+  for (const { item, T0 } of resolve({ items })) { const t = TYPES[item.type], sub = new THREE.Group(); sub.applyMatrix4(T2(T0)); if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? livery?.trim ?? t.color); w.rotation.z = Math.PI / 2; sub.add(w); } else { const S = solidsOf(item, T0); for (const s of [...S.fixed, ...S.plate]) sub.add(new THREE.Mesh(skin(s.poly, s.mat || item.mat, livery ? (S.plate.includes(s) ? livery.trim : colourOf(livery, item, s, t.color)) : s.mat ? s.color : item.paint ?? s.color ?? t.color, livery ? { trim: livery.trim, pattern: patternOf(livery, item) } : {}), paintMaterial(s.mat || item.mat))); } g.add(sub); }
   const { c, r, s, cam } = studio; s.add(g); const b = new THREE.Box3().setFromObject(g), m = b.getCenter(new THREE.Vector3()), R = b.getSize(new THREE.Vector3()).length() / 2; cam.position.set(m.x + R * 2.7, m.y + R * 2.2, m.z + R * 3.3); cam.lookAt(m); r.render(s, cam); s.remove(g); const u = c.toDataURL(); shots.set(key, u); return u;
 }
 
@@ -143,18 +145,20 @@ $('undo').onclick = () => ed.undo(); $('redo').onclick = () => ed.redo(); $('sym
 $('views').onclick = (e) => { const v = { angle: [0.7, 0.42], front: [0, 0.12], side: [Math.PI / 2, 0.12], top: [0, 1.5] }[e.target.dataset.view]; if (v) [orbit.yaw, orbit.pitch] = v; };
 
 // ---------- arena ----------
-function toArena() {
-  const c = inspect(robots[current]); saveNow(); ed.cancel(); mode = document.body.dataset.mode = 'arena'; camera.clearViewOffset(); arena.keys.clear(); foes(); arena.start(dress(toDef(robots[current], 0xe7b416, c.movers), robots[current]), foeDef()); keysHelp(); sliders(); for (const n of c.notes.slice(0, 1)) toast(n); document.activeElement?.blur?.();
+function toArena(own = robots[current]) {
+  const c = inspect(own); saveNow(); ed.cancel(); mode = document.body.dataset.mode = 'arena'; camera.clearViewOffset(); arena.keys.clear(); foes(); arena.start(dress(toDef(own, 0xe7b416, c.movers), own), foeDef()); keysHelp(); sliders(); for (const n of c.notes.slice(0, 1)) toast(n); document.activeElement?.blur?.();
 }
-const foeDef = () => { const r = robots.find((q) => q.id === target); return r ? dress(toDef(r, 0x39b8ff, inspect(r).movers), r) : dummy(); };
-const foes = () => { $('foe').innerHTML = `<option value="dummy">Crash dummy</option>${robots.map((r) => `<option value="${esc(r.id)}"${r.id === target ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}`; };
+const foeRobot = () => robots.find((q) => q.id === target) || stock(target);
+const foeDef = () => { const r = foeRobot(); return r ? dress(toDef(r, 0x39b8ff, inspect(r).movers), r) : dummy(); };
+const foes = () => { $('foe').textContent = `vs ${foeRobot()?.name || 'Crash dummy'}`; };
+const setFights = (v) => { arena.fights = v; $('mode').textContent = v ? 'Target fights back' : 'Target stands still'; $('mode').classList.toggle('on', v); };
 function toEditor() { arena.stop(); mode = document.body.dataset.mode = 'editor'; $('toast').hidden = true; ed.refresh(); }
 function keysHelp() { const M = arena.me.movers, use = new Map(); for (const d of M) { if (!use.has(d.bind)) use.set(d.bind, new Set()); use.get(d.bind).add(d.type === 'motor' ? 'Spin on or off' : 'Swing'); } const list = [['W A S D', 'Drive'], ...[...use].map(([k, s]) => [KEYS[k], [...s].join(' + ')])]; if (M.some((d) => d.type === 'hinge')) list.push(['F', 'Hold to lift']); list.push(['X', 'Roll back over'], ['T', 'Slow motion'], ['R', 'Restart']); $('keys').innerHTML = list.map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join(''); }
 const TUNERS = [['Weapon power', 'power', 0.4, 2, 0.1], ['Damage', 'damage', 0, 3, 0.1], ['Dummy weight', 'dummy', 0.5, 3, 0.25], ['Gravity', 'gravity', 0.4, 2.5, 0.1]], tuned = { power: 1, damage: 1, dummy: 1, gravity: 1.6 };
 function sliders() { $('sliders').innerHTML = TUNERS.map(([n, k, a, b, s]) => slider(`tune="${k}"`, n, arena.tune[k], [0, a, b, s], `${arena.tune[k].toFixed(1)}×`)).join(''); }
 $('sliders').addEventListener('input', (e) => { const k = e.target.dataset.tune; arena.tune[k] = +e.target.value; e.target.previousElementSibling.textContent = `${(+e.target.value).toFixed(1)}×`; }); $('sliders').addEventListener('change', (e) => { if (e.target.dataset.tune === 'dummy') arena.again(); e.target.blur(); }); $('reset').onclick = () => { Object.assign(arena.tune, tuned); sliders(); arena.again(); };
-$('test').onclick = toArena; $('home').onclick = toEditor; $('again').onclick = () => { arena.again(); $('again').blur(); }; $('foe').onchange = (e) => { target = e.target.value; save(); arena.start(arena.defs[0], foeDef()); e.target.blur(); };
-$('mode').onclick = () => { arena.fights = !arena.fights; $('mode').textContent = arena.fights ? 'Target fights back' : 'Target stands still'; $('mode').classList.toggle('on', arena.fights); $('mode').blur(); };
+$('test').onclick = () => toArena(); $('home').onclick = toEditor; $('again').onclick = () => { arena.again(); $('again').blur(); }; $('foe').onclick = () => bots.show('foe'); $('robots').onclick = () => bots.show('drive', robots[current].id); $('swaprobot').onclick = () => bots.show('drive');
+$('mode').onclick = () => { setFights(!arena.fights); $('mode').blur(); };
 const setSlow = (v) => { arena.slow = v; $('slow').textContent = v < 1 ? 'Slow motion' : 'Normal speed'; $('slow').classList.toggle('on', v < 1); }; $('slow').onclick = () => { setSlow(arena.slow < 1 ? 1 : 0.2); $('slow').blur(); }; $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').blur(); };
 for (const el of document.querySelectorAll('[data-hold]')) { const ks = () => (el.dataset.hold === 'fire' ? arena.me.movers.map((d) => d.bind) : [el.dataset.hold]); el.onpointerdown = (e) => { wake(); e.preventDefault(); el.setPointerCapture(e.pointerId); for (const k of ks()) arena.keys.add(k); }; el.onpointerup = el.onpointercancel = () => { for (const k of ks()) arena.keys.delete(k); }; }
 let hudT = 0; function hud(dt) {
@@ -167,6 +171,7 @@ let hudT = 0; function hud(dt) {
 // ---------- keys ----------
 addEventListener('keydown', (e) => {
   wake(); const typing = e.target.matches?.('input[type=text],select,textarea'); if (typing) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
+  if (bots?.open) { if (e.code === 'Escape') bots.shut(); return; }
   if (mode === 'arena') { if (e.metaKey || e.ctrlKey) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) { e.preventDefault(); document.activeElement?.blur?.(); } if (!e.repeat) { if (e.code === 'KeyR') arena.again(); if (e.code === 'KeyT') setSlow(arena.slow < 1 ? 1 : 0.2); if (e.code === 'Escape') { toEditor(); return; } } arena.keys.add(e.code); return; }
   if (mode !== 'editor') return; const mod = e.metaKey || e.ctrlKey; if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); return; } if (mod && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; } if (mod) return;
   if (!$('swap').hidden) { if (e.code === 'Escape') shut(); return; }
@@ -181,5 +186,11 @@ let last = 0; const frame = (t) => { const dt = Math.min(0.1, (t - last) / 1000 
 RAPIER.init().then(() => {
   load(); arena = new Arena(RAPIER, ring, camera, toast); if (innerWidth < 800) $('tune').open = false; mode = document.body.dataset.mode = 'editor'; ed = new Editor(shop, camera, panels); ed.set(robots[current]); palette();
   $('frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => `<button data-frame="${k}"><img src="${picture(frameRobot(k).items, `f:${k}`)}" alt=""><b>${f.name}</b><span>${f.note}</span></button>`).join(''); if (!seen) toast('Pull an orange arrow to reshape a part.'); requestAnimationFrame(frame);
-  window.vrw = { ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
+  bots = picker({ picture, mine: () => robots, on: {
+    drive: (r) => { toArena(r); },
+    copy: (r) => { if (mode === 'arena') toEditor(); r.id = uid(); robots.push(r); go(robots.length - 1); toast(`${r.name} is now yours to change`); },
+    open: (r) => { if (mode === 'arena') toEditor(); go(robots.indexOf(r)); },
+    foe: (id) => { target = id; save(); setFights(id !== 'dummy'); foes(); arena.start(arena.defs[0], foeDef()); },
+  } });
+  window.vrw = { bots, ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
 }).catch((e) => { $('loading').textContent = `This browser could not start the game: ${e.message}`; });
