@@ -1,6 +1,7 @@
 // Lets robots fight each other without a screen and shows who wins, to catch a part that is far too strong or too weak.
 //   npm run fights                      the example robots against each other
 //   npm run fights -- --weapons         every ready-made weapon, each on the same plain frame
+//   npm run fights -- --weapons --wedge the same with a wedge on every open nose, as a careful player would build it
 //   npm run fights -- --roster          the ready-built robots of the picker
 //   npm run fights -- --only saw        only the fights of one of them
 //   npm run fights -- --arena classic   on one of the ready-made arenas with traps (classic, sawmill, trapdoor)
@@ -18,14 +19,17 @@ import { pilot } from '../shapes/src/pilot.js';
 import { inspect } from '../shapes/src/check.js';
 import { roster } from '../shapes/src/roster.js';
 import { READY, STARTS } from '../shapes/src/traps.js';
-import { examples, frameRobot, weaponFor, attach, toDef, WEAPONS, TOP } from '../shapes/src/parts.js';
+import { examples, make, frameRobot, weaponFor, attach, toDef, WEAPONS, TOP } from '../shapes/src/parts.js';
 
 export const plain = () => Object.entries(WEAPONS).map(([k, w]) => { const r = frameRobot('low', w.name), at = { s: 0, f: TOP, u: w.spot?.[0] ?? 0, v: w.spot?.[1] ?? 0 }; attach(r, weaponFor(r, k, at), r.items[0].id, at); return r; });
+// weapons that already cover the nose, or that would hit a wedge there, go without
+const COVERED = ['lifter', 'flipper', 'grabber', 'drum', 'shell'].map((k) => WEAPONS[k].name);
+export const wedged = () => plain().map((r) => { if (!COVERED.includes(r.name)) attach(r, [make('wedge', { p: { w: 0.9, l: 0.3, h: 0.16 } })], r.items[0].id, { s: 0, f: 3, u: 0, v: 0.3 }); return r; });
 const def = (r) => toDef(r, 0, inspect(r).movers);
 
-// one fight; share = 1 won, 0 lost, in between by who is ahead when the time is up
+// one fight, from as far apart as in a match; share = 1 won, 0 lost, in between by who is ahead when the time is up
 export function fight(a, b, n = 0, time = 60, arena = null) {
-  const s = new Sim(RAPIER, {}, n + 1, arena), [p, q] = arena ? (n % 2 ? [...STARTS].reverse() : STARTS) : [{ x: ((n % 3) - 1) * 0.4, z: -2.5, yaw: n * 0.35 }, { x: 0, z: 1, yaw: Math.PI + (n % 2 ? 0.2 : -0.12) * n }];
+  const s = new Sim(RAPIER, {}, n + 1, arena), [p, q] = arena ? (n % 2 ? [...STARTS].reverse() : STARTS) : [{ x: ((n % 3) - 1) * 0.4, z: -4, yaw: n * 0.35 }, { x: 0, z: 4, yaw: Math.PI + (n % 2 ? 0.2 : -0.12) * n }];
   const A = s.addRobot(def(a), { x: p.x, y: 0.01, z: p.z }, p.yaw), B = s.addRobot(def(b), { x: q.x, y: 0.01, z: q.z }, q.yaw); let end = null;
   while (!end && s.time < time) { pilot(s, A, B, { phase: n }); pilot(s, B, A, { phase: n * 1.7 + 1 }); s.step(); end = s.takeFx().find((e) => e.type === 'dead'); }
   const gap = A.health - B.health, out = { share: end ? +(end.robot === B) : Math.abs(gap) < 0.05 ? 0.5 : gap > 0 ? 0.75 : 0.25, time: s.time, how: !end ? 'time' : end.pit ? 'pit' : end.counted ? 'counted' : 'broke' }; s.destroy(); return out;
@@ -39,7 +43,7 @@ export function alone(r, time = 4) {
 
 const file = fileURLToPath(import.meta.url);
 if (process.argv[1] === file) {
-  const { values: o } = parseArgs({ options: { weapons: { type: 'boolean' }, roster: { type: 'boolean' }, save: { type: 'boolean' }, only: { type: 'string' }, arena: { type: 'string' }, fights: { type: 'string', default: '8' }, time: { type: 'string', default: '60' } } }), list = o.roster ? roster.map((q) => q.build()) : o.weapons ? plain() : examples();
+  const { values: o } = parseArgs({ options: { weapons: { type: 'boolean' }, wedge: { type: 'boolean' }, roster: { type: 'boolean' }, save: { type: 'boolean' }, only: { type: 'string' }, arena: { type: 'string' }, fights: { type: 'string', default: '8' }, time: { type: 'string', default: '60' } } }), list = o.roster ? roster.map((q) => q.build()) : o.weapons ? (o.wedge ? wedged() : plain()) : examples();
   const ground = o.arena ? READY.find((q) => q.id === o.arena) : null; if (o.arena && !ground) { console.error(`There is no arena "${o.arena}". There is: ${READY.map((q) => q.id).join(', ')}`); process.exit(1); }
   if (process.send) { await RAPIER.init(); process.on('message', ([a, b, n]) => { let r; try { r = b === null ? alone(list[a]) : fight(list[a], list[b], n, +o.time, ground); } catch (e) { r = { error: String(e) }; } process.send({ a, b, n, ...r }); }); process.send('ready'); }
   else {

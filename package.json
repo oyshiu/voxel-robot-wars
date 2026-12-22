@@ -8,7 +8,7 @@
     "test": "node --test test/*.test.js",
     "build:shapes": "node build.mjs shapes",
     "fights": "node tools/fights.mjs",
-    "matchups": "node tools/fights.mjs --roster --save --fights 6",
+    "matchups": "node tools/fights.mjs --roster --save --fights 6 --time 90",
     "speed": "node tools/speed.mjs",
     "hits": "node tools/hits.mjs",
     "online": "node tools/online.mjs"
