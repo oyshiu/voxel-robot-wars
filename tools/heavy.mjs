@@ -1,4 +1,5 @@
 // The heaviest fight we plan for: two full robots at the weight limit, each with two weapons and armour all around.
+import { newArena, makeTrap } from '../shapes/src/traps.js';
 import { inspect } from '../shapes/src/check.js';
 import { frameRobot, weaponFor, attach, make, toDef, TOP } from '../shapes/src/parts.js';
 
@@ -11,4 +12,6 @@ export function heavy(name, weapons) {
   return r;
 }
 export const pair = () => [heavy('Heavy A', [['hammer', -0.45, -0.2], ['saw', 0.4, 0.5]]), heavy('Heavy B', [['saw', -0.4, 0.5], ['saw', 0.4, 0.5]])];
+// the busiest arena: as many traps as fit, most of them always moving, and two open pits out of the way
+export const busy = () => newArena('Busy', [...[[-7.5, -7.5], [7.5, 7.5]].map(([x, z]) => makeTrap('pit', { x, z })), ...[-4, -2, 2, 4].flatMap((x) => [makeTrap('saw', { x, z: 0, when: 'time', every: 5 }), makeTrap('spikes', { x, z: -2, when: 'time', every: 4 }), makeTrap('flames', { x, z: 2, when: 'time', every: 4 })]), makeTrap('flipper', { x: -6, z: 4, when: 'time', every: 4 }), makeTrap('flipper', { x: 6, z: -4, when: 'time', every: 4 })]);
 export const ready = (r) => toDef(r, 0, inspect(r).movers);
