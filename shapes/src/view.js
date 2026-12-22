@@ -29,8 +29,8 @@ export const look = (poly) => { if (!looksOf.has(poly)) looksOf.set(poly, bevel(
 const LOOKS = {
   alu: { metalness: 0.06, roughness: 0.58, wear: 'chips', tone: 0.92, edge: [0xdfe5ee, 0.28], stud: () => 0xd5dbe4 }, // painted
   steel: { metalness: 0.7, roughness: 0.42, wear: 'brushed', tone: 0.82, edge: [0xdfe5ee, 0.4], stud: () => 0x565d68 }, // heavy, brushed
-  titanium: { metalness: 0.45, roughness: 0.36, wear: 'brushed', tone: 0.95, edge: [0xffe9c9, 0.4], stud: () => 0xc9b48f }, // pale and warm
-  hard: { metalness: 0.85, roughness: 0.22, wear: 'brushed', tone: 0.6, edge: [0xbfd4ff, 0.6], stud: () => 0x2e3440 }, // dark, with bright edges
+  titanium: { metalness: 0.4, roughness: 0.34, wear: 'brushed', tone: 0.95, edge: [0xffc94d, 0.75], stud: () => 0xe8b23c }, // gold edges and bolts
+  hard: { metalness: 0.7, roughness: 0.22, wear: 'brushed', tone: 0.34, edge: [0x8fd4ff, 0.7], stud: () => 0x151922 }, // much darker, with icy blue edges
   plastic: { metalness: 0, roughness: 0.3, wear: 'scuffs', tone: 0.92, edge: 1.45, stud: (c) => mix(c, 0xffffff, 0.18) }, // glossy toy
   rubber: { metalness: 0, roughness: 0.96, wear: 'grooves', tone: 0.92, edge: 1.6, stud: null },
 };
