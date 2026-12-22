@@ -53,7 +53,7 @@ h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font
 <canvas id="c"></canvas><div id="loading">Setting up the workshop…</div>
 <div id="toast" role="status" hidden></div><div id="tip" hidden></div><div id="count" role="status" hidden><b id="countN"></b><span id="countT"></span></div><button id="back2" hidden>Bring the deleted robot back</button>
 <header class="top ui e">
-  <select id="pick" aria-label="Robot"></select><input id="name" type="text" maxlength="24" aria-label="Robot name" autocomplete="off"><button id="new">New</button><button id="copy" class="opt2">Copy</button><button id="share">Share</button><button id="del" class="opt">Delete</button><span class="sp"></span>
+  <button id="robots">Robots</button><select id="pick" aria-label="Robot"></select><input id="name" type="text" maxlength="24" aria-label="Robot name" autocomplete="off"><button id="new">New</button><button id="copy" class="opt2">Copy</button><button id="share">Share</button><button id="del" class="opt">Delete</button><span class="sp"></span>
   <button id="undo">Undo</button><button id="redo" class="opt2">Redo</button><button id="sym" title="Put side parts on both sides (M)">Symmetry</button><div id="massBox"><span id="mass"></span><i><u id="massBar"></u></i></div><button id="test" class="primary">Test robot</button>
 </header>
 <aside id="left" class="side ui e" aria-label="Parts"></aside>
@@ -65,7 +65,7 @@ h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font
   <label for="paste">Got a code? Paste it here.</label><textarea id="paste" rows="3" spellcheck="false" autocomplete="off"></textarea><p id="pastemsg" role="alert"></p>
   <div class="f two"><button id="addcode">Add to my robots</button><button data-close="1">Close</button></div></section></div>
 <div id="start" hidden><section role="dialog" aria-label="New robot"><h1>Pick a frame</h1><div id="frames"></div><button data-close="1">Cancel</button></section></div>
-<header class="top ui a"><button id="home" class="primary">Back to editor</button><button id="again">Restart</button><label>Target <select id="foe"></select></label><button id="mode">Target stands still</button><span class="sp"></span><button id="slow">Normal speed</button><button id="mute" class="opt2">Sound on</button></header>
+<header class="top ui a"><button id="home" class="primary">Back to editor</button><button id="again">Restart</button><button id="swaprobot">Robots</button><label>Target <button id="foe">Crash dummy</button></label><button id="mode">Target stands still</button><span class="sp"></span><button id="slow">Normal speed</button><button id="mute" class="opt2">Sound on</button></header>
 <section id="score" class="ui a" aria-label="Score"><div><div class="row"><span id="meName"></span><span id="mePct"></span></div><div class="bar"><u id="meBar"></u></div></div><div class="foe"><div class="row"><span id="foeName"></span><span id="foePct"></span></div><div class="bar"><u id="foeBar"></u></div></div><dl id="stats"></dl></section>
 <section id="panel" class="ui a"><details id="tune" open><summary>Physics sliders</summary><div id="sliders"></div><button id="reset">Reset sliders</button></details></section>
 <div id="keys" class="ui a"></div>
