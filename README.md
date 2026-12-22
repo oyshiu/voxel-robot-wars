@@ -13,6 +13,8 @@ Browser game about building combat robots from stretchable parts and testing the
   - A robot is out when its core (the frame) breaks, or after ten seconds without being able to drive. Core health: `coreHealth` in `materials.js`
   - `sim.js`, `arena.js`, `dummy.js`: physics, damage, the test arena and the crash dummy
   - `editor.js`, `view.js`, `main.js`, `index.html`: what you see
+  - `pilot.js`, `share.js`: drives a robot by itself; robots as a text code to share or back up
+- `tools/fights.mjs`: the fight simulator
 - `v0/`: the first prototype, kept playable
 - `test/`: automated checks of the physics and the example robots
 
@@ -22,6 +24,7 @@ Browser game about building combat robots from stretchable parts and testing the
 - `npm run build:shapes` builds the shapes version to `shapes/dist/index.html`.
 - `npm run build:v0` builds the old version to `v0/dist/index.html`.
 - `npm test` runs the checks.
+- `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Run both after adding or changing a part.
 
 ## Tuning
 
