@@ -22,7 +22,7 @@ export function liveryOf(r) {
   let h = 0; for (const c of String(r.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return LIVERIES[EXAMPLES[r.id] ?? h % LIVERIES.length];
 }
-const BODY = ['frame', 'plate', 'block', 'dome'];
+const BODY = ['frame', 'plate', 'block', 'dome', 'shell'];
 // what a solid of this item is painted; a colour chosen for the part itself always wins
 export function colourOf(l, item, solid, fallback) {
   if (solid.mat) return solid.color;
@@ -38,7 +38,7 @@ export function dress(def, r) {
   for (const p of def.parts) {
     const item = itemOf(p.key); if (!item) continue;
     const accent = /\/p\d+$/.test(p.key); // the coloured pin or cap of a motor or hinge
-    p.color = accent ? l.trim : colourOf(l, item, p.name === 'Tooth' ? { mat: p.mat, color: p.color } : {}, p.color); p.trim = l.trim; p.pattern = patternOf(l, item);
+    p.color = accent ? l.trim : colourOf(l, item, p.name === 'Tooth' || p.name === 'Track' ? { mat: p.mat, color: p.color } : {}, p.color); p.trim = l.trim; p.pattern = patternOf(l, item);
   }
   for (const w of def.wheels) { const item = itemOf(w.key); if (item && item.paint == null) w.color = l.trim; }
   return def;
