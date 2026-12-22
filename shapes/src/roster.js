@@ -41,7 +41,7 @@ function mechanism(r, key, z) {
 const gritGoblin = (id, name) => {
   const r = start(id, name, { w: 0.8, l: 1.1, h: 0.18, front: 0.1, back: 0.35 }, { r: 0.15, w: 0.13, along: [0.45, -0.6] }), f = r.items[0];
   const m = add(r, f, part('motor', { r: 0.12 }), top(r, 0, 0.25));
-  add(r, m, part('bar', { l: 1.3, w: 0.16, h: 0.06, end: 0.6 }, { paint: YELLOW }));
+  add(r, m, part('bar', { l: 1.2, w: 0.16, h: 0.06, end: 0.6 }, { paint: YELLOW }));
   add(r, f, part('plate', { w: 0.6, l: 0.24, h: 0.03 }), top(r, 0, -0.17));
   add(r, f, part('block', { w: 0.06, l: 0.5, h: 0.08, top: 0.7 }, { mat: 'steel' }), top(r, 0.36, -0.05), { mirror: true });
   add(r, f, part('wedge', { w: 0.8, l: 0.22, h: 0.12 }, { paint: YELLOW }), { s: 0, f: NOSE, u: 0, v: 0.3 });
@@ -211,7 +211,7 @@ const lobsterLou = (id, name) => {
   return r;
 };
 const clawMachine = (id, name) => {
-  const r = start(id, name, { w: 0.9, l: 1.3, h: 0.22, front: 0.15, back: 0.1 }, { track: { l: 1.3, r: 0.18, w: 0.15 } }), f = r.items[0];
+  const r = start(id, name, { w: 0.8, l: 1.3, h: 0.18, front: 0.15, back: 0.1 }, { track: { l: 1.3, r: 0.18, w: 0.15 } }), f = r.items[0];
   const list = mechanism(r, 'grabber', -0.38);
   for (const i of list) if (i.type === 'arm') i.paint = YELLOW;
   add(r, f, part('block', { w: 0.14, l: 0.4, h: 0.3, top: 0.9 }), top(r, 0.35, -0.3), { mirror: true });
@@ -239,7 +239,7 @@ const COLOURS = {
 };
 const ROSTER = [
   ['grit-goblin', 'Grit Goblin', 'Bar spinner', 'The biggest single hits.', 'Needs time to spin up.', gritGoblin],
-  ['ceiling-fan', 'Ceiling Fan', 'Bar spinner', 'Huge reach over everything.', 'Tall, and wedges slip under the bar.', ceilingFan],
+  ['ceiling-fan', 'Ceiling Fan', 'Bar spinner', 'Huge reach over everything.', 'Its own recoil throws it about.', ceilingFan],
   ['tin-tiger', 'Tin Tiger', 'Saw', 'Safe wedge and steady cutting. Good first robot.', 'Little damage per hit.', tinTiger],
   ['swirl-snapper', 'Swirl Snapper', 'Saw', 'Two big teeth tear armour off.', 'Exposed wheels and heavy recoil.', swirlSnapper],
   ['thwack-badger', 'Thwack Badger', 'Hammer', 'Pecks at the core and can push itself back up.', 'Few hits, and a thin arm.', thwackBadger],

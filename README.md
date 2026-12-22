@@ -32,7 +32,7 @@ Browser game about building combat robots from stretchable parts and testing the
 - `npm run build:shapes` builds the shapes version to `shapes/dist/index.html`.
 - `npm run build:v0` builds the old version to `v0/dist/index.html`.
 - `npm test` runs the checks.
-- `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Run both after adding or changing a part. Add `-- --arena classic` to fight in an arena with traps.
+- `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Add `--wedge` too to give every open nose a wedge. Run them after adding or changing a part. Add `-- --arena classic` to fight in an arena with traps.
 - `npm run matchups` fights the ready-built robots and writes `matchups.js`. Run it after tuning robots or weapons, or the computer picks by old results.
 - `npm run speed` measures one heavy fight against a budget for a mid-range phone. Add `-- --page` after a build to also count what there is to draw. Add `-- --traps` for an arena full of traps. Run it after changing the physics or the look.
 - `npm run hits` checks that what you see is what happens: weapons drawn inside the other robot without a hit, how deep they get, and hits where nothing touches. Add `-- --examples` for the example robots.
