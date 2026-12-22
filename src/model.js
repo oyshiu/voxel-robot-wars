@@ -2,7 +2,7 @@
 // A robot is a grid of small cells plus "devices" (core, motor, hinge, wheels) that cover several cells.
 export const GRID = { x: 28, y: 16, z: 28 }; // z = 27 is the front
 export const S = 0.1; // metres per cell
-export const MASS_LIMIT = 150;
+export const MASS_LIMIT = 200;
 
 export const key = (x, y, z) => x + y * 32 + z * 1024;
 export const unkey = (k) => [k & 31, (k >> 5) & 31, k >> 10];
@@ -28,6 +28,7 @@ export const DEVICES = {
   wheelM: { name: 'Medium wheel', size: 6, len: 2, base: 0, mass: 3.5, hp: 800, wheel: true, note: '6 cells across. Good all-rounder.' },
   wheelL: { name: 'Large wheel', size: 8, len: 3, base: 0, mass: 7, hp: 1300, wheel: true, note: '8 cells across. Lots of push.' },
 };
+export const MOTOR_TORQUE = 210; // N·m
 export const isMover = (d) => d.type === 'motor' || d.type === 'hinge';
 export const isWheel = (d) => !!DEVICES[d.type].wheel;
 
@@ -91,22 +92,13 @@ export function faceGroup(occ, x, y, z, dir) {
 }
 
 // ---------- robots ----------
+// r = { id, name, next, parts, devs, cells }. The parts are what people edit; cells is worked out from them (see parts.js).
 let seq = 0;
 export const newId = () => 'r' + Date.now().toString(36) + (seq++).toString(36);
-export function emptyRobot(name = 'New robot') {
-  return { id: newId(), name, cells: new Map(), devs: [{ id: 1, type: 'core', x: 12, y: 3, z: 12, dir: 2, g: 0 }], next: 2 };
-}
 export function occupancy(r) {
   const m = new Map(r.cells);
   for (const d of r.devs) for (const [x, y, z] of devCells(d)) m.set(key(x, y, z), d);
   return m;
-}
-export function serialize(r) {
-  return { v: 2, id: r.id, name: r.name, next: r.next, devs: r.devs.map((d) => ({ ...d })), cells: [...r.cells].map(([k, c]) => [k, MAT_KEYS.indexOf(c.m), c.g, c.p || 0]) };
-}
-export function deserialize(o) {
-  if (!o || o.v !== 2 || !Array.isArray(o.cells) || !Array.isArray(o.devs) || !o.devs.some((d) => d.type === 'core') || o.devs.some((d) => !DEVICES[d.type])) return null;
-  return { id: o.id, name: String(o.name), next: o.next, devs: o.devs.map((d) => ({ ...d })), cells: new Map(o.cells.map(([k, m, g, p]) => [k, { m: MAT_KEYS[m] || 'alu', g, p }])) };
 }
 export function massOf(r) {
   let m = 0;
@@ -196,78 +188,4 @@ export function mirrorGroup(r, g) {
   if (!d) return null;
   const m = mirrorDev(d);
   return r.devs.find((q) => same(q, m))?.id ?? null;
-}
-
-// ---------- example robots ----------
-function builder(name) {
-  const r = emptyRobot(name);
-  r.id = 'ex-' + name.toLowerCase();
-  const api = {
-    r,
-    box(m, x0, y0, z0, x1, y1, z1, g = 0, p = 0) {
-      const occ = occupancy(r);
-      for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!occ.has(key(x, y, z))) r.cells.set(key(x, y, z), { m, g, p });
-      return api;
-    },
-    cut(x0, y0, z0, x1, y1, z1) { for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) r.cells.delete(key(x, y, z)); return api; },
-    dev(type, x, y, z, dir, o = {}) { const d = { id: r.next++, type, x, y, z, dir, g: 0, ...o }; r.devs.push(d); return d.id; },
-    core(x, y, z) { Object.assign(r.devs[0], { x, y, z }); return api; },
-    wheels(type, y, zs, xl) { const w = DEVICES[type].len; for (const z of zs) { api.dev(type, xl - w, y, z, 1); api.dev(type, GRID.x - xl, y, z, 0); } return api; },
-    // plastic floor with an aluminium wall around it
-    hull(x0, y0, z0, x1, y1, z1, wall = 'alu', p = 0) {
-      api.box('plastic', x0, y0, z0, x1, y0, z1);
-      api.box(wall, x0, y0 + 1, z0, x1, y1, z0, 0, p).box(wall, x0, y0 + 1, z1, x1, y1, z1, 0, p);
-      return api.box(wall, x0, y0 + 1, z0, x0, y1, z1, 0, p).box(wall, x1, y0 + 1, z0, x1, y1, z1, 0, p);
-    },
-  };
-  return api;
-}
-export function examples() {
-  const out = [];
-  { // horizontal bar on top: heavy steel tips on an aluminium bar
-    const b = builder('Cyclone').core(12, 2, 6);
-    b.hull(8, 1, 4, 19, 4, 21, 'alu', 1).wheels('wheelM', 0, [4, 16], 8);
-    b.box('plastic', 9, 5, 5, 18, 5, 20).box('alu', 11, 2, 12, 16, 4, 17);
-    const m = b.dev('motor', 12, 6, 13, 2, { key: 'Space', mode: 'toggle', speed: 100 });
-    b.box('alu', 12, 9, 13, 15, 9, 16, m).box('alu', 6, 9, 14, 21, 9, 15, m).box('steel', 3, 9, 13, 5, 9, 16, m, 2).box('steel', 22, 9, 13, 24, 9, 16, m, 2);
-    out.push(b.r);
-  }
-  { // vertical disc held between two arms at the front
-    const b = builder('Sawtooth').core(12, 2, 5);
-    b.hull(8, 1, 2, 19, 4, 14, 'alu', 3).wheels('wheelM', 0, [2, 13], 8);
-    b.box('plastic', 9, 5, 3, 18, 5, 13).box('alu', 17, 2, 15, 19, 6, 20, 0, 3).box('alu', 17, 5, 11, 19, 6, 14, 0, 3);
-    const m = b.dev('motor', 16, 3, 21, 1, { key: 'Space', mode: 'toggle', speed: 100, rev: true });
-    b.box('alu', 19, 1, 21, 19, 6, 24, 0, 3);
-    const cx = 15, cy = 5, cz = 23;
-    for (let y = -4; y < 4; y++) for (let z = -4; z < 4; z++) {
-      const q = Math.hypot(y + 0.5, z + 0.5);
-      if (q < 4.3) for (const x of [cx, cx - 1]) b.box(q > 3 ? 'steel' : 'alu', x, cy + y, cz + z, x, cy + y, cz + z, m, q > 3 ? 1 : 0);
-    }
-    b.box('rubber', 9, 1, 15, 11, 2, 17).box('steel', 9, 1, 18, 11, 1, 18);
-    out.push(b.r);
-  }
-  { // overhead hammer with a drawn spike on its face
-    const b = builder('Woodpecker').core(12, 2, 7);
-    b.hull(8, 1, 5, 19, 4, 22, 'alu', 2).wheels('wheelM', 0, [5, 17], 8);
-    b.box('plastic', 9, 5, 6, 18, 5, 21).box('alu', 12, 2, 17, 15, 4, 20).box('steel', 8, 1, 23, 19, 1, 23);
-    const h = b.dev('hinge', 12, 6, 17, 2, { fwd: 4, key: 'KeyF', angle: 95, speed: 100 });
-    b.box('alu', 12, 10, 17, 15, 10, 20, h).box('alu', 13, 11, 18, 14, 13, 19, h).box('steel', 12, 14, 17, 15, 15, 20, h, 1).box('steel', 13, 14, 21, 14, 15, 21, h).box('steel', 13, 14, 22, 14, 14, 22, h);
-    out.push(b.r);
-  }
-  { // flipper: hinge at the back, long arm over the deck, scoop down at the front
-    const b = builder('Shovel').core(12, 2, 3);
-    b.hull(9, 1, 1, 18, 3, 18, 'alu', 4).wheels('wheelM', 0, [1, 15], 9);
-    b.box('plastic', 12, 5, 2, 15, 5, 6);
-    const h = b.dev('hinge', 12, 6, 2, 2, { fwd: 4, key: 'KeyF', angle: -55, speed: 100 });
-    b.box('alu', 12, 10, 2, 15, 10, 5, h, 1).box('alu', 13, 10, 3, 14, 12, 21, h, 1).box('alu', 12, 1, 21, 15, 9, 23, h, 1);
-    b.box('alu', 10, 1, 21, 17, 1, 23, h, 1).box('steel', 10, 0, 21, 17, 0, 26, h);
-    out.push(b.r);
-  }
-  return out;
-}
-export function dummyRobot() {
-  const b = builder('Crash dummy').core(12, 3, 12);
-  b.hull(8, 2, 6, 19, 6, 21, 'alu').wheels('wheelM', 0, [6, 16], 8);
-  b.box('plastic', 8, 7, 6, 19, 7, 21, 0, 1).box('steel', 9, 3, 22, 18, 5, 22).box('rubber', 9, 3, 5, 18, 5, 5).box('plastic', 11, 8, 11, 16, 11, 16, 0, 1);
-  return b.r;
 }

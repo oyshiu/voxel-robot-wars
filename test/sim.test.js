@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Sim } from '../src/sim.js';
-import * as M from '../src/model.js';
+import * as model from '../src/model.js';
+import * as parts from '../src/parts.js';
+const M = { ...model, ...parts };
 await RAPIER.init();
 const run = (s, t) => { for (let i = 0; i < t * 120; i++) s.step(); };
 const bot = (n) => M.examples().find((r) => r.name === n);
@@ -16,11 +18,10 @@ test('save and load keeps a robot identical', () => {
   assert.deepEqual(M.serialize(t), M.serialize(r));
 });
 test('a weapon passing over the chassis is not welded to it', () => {
-  const r = M.emptyRobot(); const m = { id: 2, type: 'motor', x: 12, y: 6, z: 12, dir: 2, g: 0 }; r.devs.push(m);
+  const m = { id: 2, type: 'motor', x: 12, y: 6, z: 12, dir: 2, g: 0 }, r = { devs: [{ id: 1, type: 'core', x: 12, y: 3, z: 12, dir: 2, g: 0 }, m], cells: new Map() };
   r.cells.set(M.key(13, 9, 13), { m: 'steel', g: 2 }); r.cells.set(M.key(13, 9, 14), { m: 'steel', g: 0 });
   const seen = M.reachable(r);
-  assert.ok(seen.has(r.cells.get(M.key(13, 9, 13))));
-  assert.ok(!seen.has(r.cells.get(M.key(13, 9, 14))));
+  assert.ok(seen.has(r.cells.get(M.key(13, 9, 13)))); assert.ok(!seen.has(r.cells.get(M.key(13, 9, 14))));
 });
 for (const name of ['Cyclone', 'Sawtooth', 'Woodpecker', 'Shovel']) test(`${name} rests, drives and turns without damaging itself`, () => {
   const s = new Sim(RAPIER), R = s.addRobot(bot(name), place);
@@ -78,7 +79,7 @@ test('flipper throws the dummy onto its back', () => {
   const s = new Sim(RAPIER), A = s.addRobot(bot('Shovel'), { x: 0, y: 0.02, z: -3 }), D = s.addRobot(M.dummyRobot(), { x: 0, y: 0.02, z: 1 }, Math.PI);
   A.input.f = 0.6; let high = 0;
   for (let i = 0; i < 480; i++) {
-    if (D.main.body.translation().z - A.main.body.translation().z < 1.95) A.input.keys.add('KeyF');
+    if (D.main.body.translation().z - A.main.body.translation().z < 1.86) A.input.keys.add('KeyF');
     s.step(); high = Math.max(high, D.main.body.translation().y);
   }
   assert.ok(high > 0.6, `height ${high.toFixed(2)}`);

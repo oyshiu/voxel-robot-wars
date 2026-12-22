@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Sim } from '../src/sim.js';
-import * as M from '../src/model.js';
+import * as M from '../src/parts.js';
 await RAPIER.init();
 const all = M.examples();
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

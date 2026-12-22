@@ -1,5 +1,5 @@
 // Physics and damage. Runs without a screen: the arena view only reads from it.
-import { S, GRID, MATERIALS, DEVICES, DIRS, key, unkey, opp, faceGroup, devCells, baseBox, moveBox, boxCells, layerBox, pivotOf, axisOf, sweep, targetAngle, occupancy, reachable, isWheel, isMover } from './model.js';
+import { S, GRID, MOTOR_TORQUE, MATERIALS, DEVICES, DIRS, key, unkey, opp, faceGroup, devCells, baseBox, moveBox, boxCells, layerBox, pivotOf, axisOf, sweep, targetAngle, occupancy, reachable, isWheel, isMover } from './model.js';
 
 export const STEP = 1 / 120;
 export const TUNE = { gravity: 1.6, grip: 1, drive: 1, weapon: 1, damage: 1, strength: 1 };
@@ -224,7 +224,7 @@ export class Sim {
       const sp = (d.speed ?? 100) / 100;
       if (d.type === 'motor') {
         const top = Math.min(70, TIP_SPEED / d.radius) * sp, dir = d.rev ? -1 : 1, on = d.on && !d.jammed;
-        d.joint.setMotorMaxForce(on ? 130 * T.weapon : 12);
+        d.joint.setMotorMaxForce(on ? MOTOR_TORQUE * T.weapon : 12);
         d.joint.configureMotorVelocity(on ? top * dir : 0, on ? 60 : 4);
       } else {
         const goal = d.on ? d.reach : 0, a = this.angle(d), v = clamp((goal - a) * 30, -1, 1) * (d.on ? 15 * sp : 5);
