@@ -178,5 +178,5 @@ let last = 0; const frame = (t) => { const dt = Math.min(0.1, (t - last) / 1000 
 RAPIER.init().then(() => {
   load(); arena = new Arena(RAPIER, ring, camera, toast); if (innerWidth < 800) $('tune').open = false; mode = document.body.dataset.mode = 'editor'; ed = new Editor(shop, camera, panels); ed.set(robots[current]); palette();
   $('frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => `<button data-frame="${k}"><img src="${picture(frameRobot(k).items, `f:${k}`)}" alt=""><b>${f.name}</b><span>${f.note}</span></button>`).join(''); if (!seen) toast('Pull an orange arrow to reshape a part.'); requestAnimationFrame(frame);
-  window.vrw = { ed, arena, orbit, draw, camera, robots: () => robots, toArena, toEditor };
+  window.vrw = { ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
 }).catch((e) => { $('loading').textContent = `This browser could not start the game: ${e.message}`; });
