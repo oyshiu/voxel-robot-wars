@@ -119,7 +119,7 @@ export class Traps {
         else if ((t.when === 'touch' || t.type === 'button') && this.on(t)) this.fire(t);
       }
       if (t.state === 'idle') continue; const was = t.a;
-      if (t.state === 'warn' && t.clock >= warn) { t.state = 'up'; t.clock = 0; if (t.type === 'button') this.press(); if (t.body) { this.pose(t, true); t.body.setEnabled(true); if (t.type === 'pit') this.floor(); } sim.fx.push({ type: 'trap', kind: t.type, state: 'up', trap: t, p: { x: t.x, y: 0.1, z: t.z } }); }
+      if (t.state === 'warn' && t.clock >= warn) { t.state = 'up'; t.clock = 0; if (t.type === 'button') this.press(); if (t.body) { this.pose(t, true); t.body.setEnabled(true); if (t.type === 'pit') this.floor(); if (t.type === 'flipper') { const R = this.on(t); if (R) R.flung = sim.time + 0.4; } } sim.fx.push({ type: 'trap', kind: t.type, state: 'up', trap: t, p: { x: t.x, y: 0.1, z: t.z } }); }
       if (t.state === 'up') { t.a = Math.min(1, t.clock / rise); if (t.type === 'flipper') t.a **= 1.4; if (t.clock > rise + hold) { t.state = 'down'; t.clock = 0; } }
       if (t.state === 'down') { t.a = Math.max(0, 1 - t.clock / fall); if (t.clock > fall) { t.state = 'rest'; t.clock = 0; t.body?.setEnabled(false); } }
       if (t.state === 'rest' && t.clock > rest) t.state = 'idle';

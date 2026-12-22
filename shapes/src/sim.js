@@ -195,6 +195,7 @@ export class Sim {
   }
   // help: a big hit still throws a robot over, but not up to the roof or into a blur. Not for weapons: a hammer has to rise that fast
   settle(R) {
+    if (this.time < R.flung) return; // a floor flipper may throw higher
     for (const p of R.pieces) if (p.kind !== 'moving') { const v = p.body.linvel(); if (v.y > RISE) p.body.setLinvel(v3(v.x, RISE + (v.y - RISE) * 0.5, v.z), true); }
     const w = R.main.body.angvel(), n = len(w); if (n > TUMBLE && !R.pace) R.main.body.setAngvel(mul(w, (TUMBLE + (n - TUMBLE) * 0.8) / n), true);
   }
