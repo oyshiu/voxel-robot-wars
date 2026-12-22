@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { TYPES, WEAPONS, FRAMES, PAINTS, LIMIT, frameRobot, examples, restore, toDef, massOf, resolve, solidsOf, setParam, make, stamp, uid, isMover, weightOf } from './parts.js';
+import { TYPES, WEAPONS, FRAMES, PAINTS, LIMIT, frameRobot, examples, print, restore, toDef, massOf, resolve, solidsOf, setParam, make, stamp, uid, isMover, weightOf } from './parts.js';
 import { MATERIALS, coreHealth } from './materials.js';
 import { volume } from './geom.js';
 import { COUNT } from './sim.js';
@@ -16,7 +16,8 @@ let mode = 'loading', ed, arena;
 
 // ---------- saving ----------
 const STORE = 'vrw-shapes'; let robots = [], current = 0, lib = [], target = 'dummy', seen = false;
-function load() { try { const o = JSON.parse(localStorage.getItem(STORE)); robots = (o?.robots || []).map(restore).filter(Boolean); lib = (o?.lib || []).filter((l) => Array.isArray(l?.list) && l.list.every((i) => TYPES[i.type])); current = o?.current || 0; target = o?.target || 'dummy'; seen = robots.length > 0; } catch { /* storage may be blocked */ } if (!robots.length) robots = examples(); current = Math.max(0, Math.min(current, robots.length - 1)); }
+const OLD = [513179579, 3506936655, 2802609179]; // earlier versions of Whirl, Knocker and Buzz: swapped for the new ones, but only if nobody changed them
+function load() { try { const o = JSON.parse(localStorage.getItem(STORE)); robots = (o?.robots || []).map(restore).filter(Boolean); lib = (o?.lib || []).filter((l) => Array.isArray(l?.list) && l.list.every((i) => TYPES[i.type])); current = o?.current || 0; target = o?.target || 'dummy'; seen = robots.length > 0; } catch { /* storage may be blocked */ } if (!robots.length) robots = examples(); else robots = robots.map((r) => (OLD.includes(print(r)) && examples().find((e) => e.id === r.id)) || r); current = Math.max(0, Math.min(current, robots.length - 1)); }
 const saveNow = () => { try { localStorage.setItem(STORE, JSON.stringify({ robots, current, lib, target })); } catch { /* storage may be blocked */ } }; let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }; addEventListener('pagehide', saveNow);
 
 // ---------- renderer ----------
@@ -144,7 +145,7 @@ const setSlow = (v) => { arena.slow = v; $('slow').textContent = v < 1 ? 'Slow m
 for (const el of document.querySelectorAll('[data-hold]')) { const ks = () => (el.dataset.hold === 'fire' ? arena.me.movers.map((d) => d.bind) : [el.dataset.hold]); el.onpointerdown = (e) => { wake(); e.preventDefault(); el.setPointerCapture(e.pointerId); for (const k of ks()) arena.keys.add(k); }; el.onpointerup = el.onpointercancel = () => { for (const k of ks()) arena.keys.delete(k); }; }
 let hudT = 0; function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.12; const { me, foe, best } = arena, pct = (R) => Math.ceil(R.health * 100), side = (R, n) => { $(`${n}Name`).textContent = R.def.name; $(`${n}Pct`).textContent = R.dead ? 'Out' : `Core ${pct(R)}%`; $(`${n}Bar`).style.width = `${pct(R)}%`; }; side(me, 'me'); side(foe, 'foe');
-  const down = [me, foe].find((R) => R.count > 0 && !R.dead), left = down && Math.max(1, Math.ceil(COUNT - down.count)); $('count').hidden = !down; if (down) { $('countN').textContent = left; $('countT').textContent = down === me ? `You can't move.${me.wheels.some((w) => w.joint) ? ' Hold X to roll back over' : ''}` : `${foe.def.name} can't move`; }
+  const down = [me, foe].find((R) => R.count > 0 && !R.dead), left = down && Math.max(1, Math.ceil(COUNT - down.count)); $('count').hidden = !down; if (down) { $('countN').textContent = left; $('countT').textContent = down === me ? `You can't move.${me.wheels.some((w) => w.joint) ? ' Hold X and swing your weapon to get up' : ''}` : `${foe.def.name} can't move`; }
   const mo = me.movers.filter((d) => d.type === 'motor' && d.joint); $('stats').innerHTML = `${mo.length ? `<dt>Spinner</dt><dd>${mo.map((d) => Math.round(arena.sim.rate(d) * 9.55)).join(', ')} rpm</dd>` : ''}<dt>Flips</dt><dd>${best.flips}</dd><dt>Highest throw</dt><dd>${best.air.toFixed(1)} m</dd><dt>Hardest hit</dt><dd>${(best.hit / 1000).toFixed(1)} kJ</dd>`;
   if (hum) { const f = Math.max(0, ...mo.map((d) => arena.sim.rate(d))); hum.g.gain.setTargetAtTime(muted ? 0 : Math.min(0.05, f / 1100), ac.currentTime, 0.08); hum.o.frequency.setTargetAtTime(35 + f * 2.4, ac.currentTime, 0.08); }
 }

@@ -30,7 +30,8 @@ export class Arena {
     for (const part of p.parts) v.o.add(partMeshes(part, dead)); if (p.wheel) v.o.add(wheelMesh(p.wheel, p.wheel.color ?? R?.def.glow ?? 0xffffff)); return v;
   }
   think() { // the other robot: gets back on its wheels by itself, and comes at you when asked to
-    const F = this.foe, I = F.input, B = F.main.body, r = B.rotation(), up = 1 - 2 * (r.x ** 2 + r.z ** 2); this.upside = up < 0.4 ? this.upside + STEP : 0; I.up = this.upside > 2.5 && this.upside < 8; I.keys.clear();
+    const F = this.foe, I = F.input, B = F.main.body, r = B.rotation(), up = 1 - 2 * (r.x ** 2 + r.z ** 2); this.upside = up < 0.4 ? this.upside + STEP : 0; I.up = this.upside > 1.5 ? (this.fights ? 1 : 1.8) : 0; I.keys.clear(); // standing still it is for practice, so it always gets up again
+    if (I.up && this.upside % 1.3 < 0.1) for (const q of F.movers) if (q.type === 'hinge') I.keys.add(q.bind); // weapons help to push off the floor
     if (!this.fights || F.dead) { I.f = I.t = 0; return; }
     const p = B.translation(), m = this.me.main.body.translation(), dx = m.x - p.x, dz = m.z - p.z, d = turnBy(Math.atan2(dx, dz) - Math.atan2(2 * (r.x * r.z + r.w * r.y), 1 - 2 * (r.x * r.x + r.y * r.y))), t = this.sim.time;
     I.t = Math.max(-0.7, Math.min(0.7, d * 2)); I.f = Math.abs(d) < 0.6 ? (Math.sin(t * 1.8) > -0.4 ? 0.8 : -0.8) : 0;
@@ -38,7 +39,7 @@ export class Arena {
   }
   update(dt) {
     const s = this.sim; if (!s) return; const k = this.keys, on = (...c) => c.some((q) => k.has(q)), I = this.me.input;
-    I.f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); I.t = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); I.keys = k; I.lift = on('KeyF'); I.up = on('KeyX');
+    I.f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); I.t = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); I.keys = k; I.lift = on('KeyF'); I.up = +on('KeyX');
     this.acc += Math.min(dt, 0.05) * this.slow; const t0 = performance.now(); let n = 0;
     while (this.acc >= STEP) { this.think(); s.step(); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
     const f = this.acc / STEP, a = new V(), b = new V(), q = new Q(), r = new Q(); for (const [p, v] of this.views) if (p.gone) { this.world.remove(v.o); this.views.delete(p); }

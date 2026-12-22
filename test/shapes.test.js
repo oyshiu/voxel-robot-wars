@@ -86,7 +86,7 @@ function alone(build, act, time = 3, frame = 'low') { // one robot on its own, b
 const at = (t, ...on) => (t > 0.5 && t < 0.6 ? on : []);
 test('a hammer that hits its own robot stops there, does damage and comes back', () => {
   const { c, s, me, own, top } = alone((put) => { put(P.WEAPONS.hammer.make(), { u: 0, v: 0 }); put([P.make('block', { p: { h: 0.4 } })], { u: 0, v: 0.75 }); }, (t) => ({ fire: at(t, 0) }), 3, 'long');
-  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); assert.ok(top[0] > 1.6 && top[0] < 2.45, `${top[0]}`); assert.ok(me.main.parts.find((p) => p.name === 'Block').hurt > 50); assert.ok(me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
+  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); assert.ok(top[0] > 1.6 && top[0] < 2.45, `${top[0]}`); const block = me.main.parts.find((p) => p.name === 'Block'); assert.ok(!block || block.hurt > 50); assert.ok(me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
 });
 test('a spinner crashes into a part in its way, and turns freely without it', () => {
   const go = (block) => alone((put) => { put(P.WEAPONS.spinner.make(), { u: 0, v: 0 }); if (block) put([P.make('spike')], { u: 0.7, v: 0.7 }); }, (t) => ({ fire: at(t, 0) }));
@@ -122,4 +122,15 @@ test('getting back on the wheels stops the count', () => {
   const s = new Sim(RAPIER), me = s.addRobot(ready(P.frameRobot('low')), { x: 0, y: 0.01, z: 0 }), side = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }; for (let i = 0; i < 30; i++) s.step(); let most = 0;
   for (let i = 0; i < 400; i++) { for (const p of me.pieces) { p.body.setTranslation({ x: 0, y: 1.5, z: 0 }, true); p.body.setRotation(side, true); p.body.setLinvel({ x: 0, y: 0, z: 0 }, true); p.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } s.step(); most = Math.max(most, me.count); } // held up on its side
   assert.ok(most > 2 && most < 2.6, `${most}`); for (const p of me.pieces) { p.body.setTranslation({ x: 0, y: 0.02, z: 0 }, true); p.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); } for (let i = 0; i < 240; i++) s.step(); assert.equal(me.count, 0); assert.equal(me.dead, false);
+});
+function fromBack(robot, input) { // dropped on its back: seconds until it stands on its wheels again, or 0
+  const s = new Sim(RAPIER), me = s.addRobot(ready(robot), { x: 0, y: 0.9, z: 0 }); for (const p of me.pieces) { const t = p.body.translation(); p.body.setTranslation({ x: -t.x, y: 1.8 - t.y, z: t.z }, true); p.body.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true); }
+  for (let i = 0; i < 8 * 120; i++) { const t = i / 120; me.input = { ...still, keys: new Set(), ...(t > 1.5 ? input(t, me) : {}) }; s.step(); if (t > 1.6 && upOf(me) > 0.8) return t - 1.5; } return 0;
+}
+test('X rolls a robot back over only when its shape helps, and a weapon helps too', () => {
+  const x = () => ({ up: 1 }), both = (t, me) => ({ up: 1, keys: new Set(t % 1.3 < 0.1 ? me.movers.map((d) => d.bind) : []) }), tall = P.frameRobot('low'); P.attach(tall, [P.make('block', { p: { h: 0.2 } })], tall.items[0].id, { s: 0, f: P.TOP, u: 0, v: 0 });
+  assert.equal(fromBack(bot('Scoop'), x), 0); assert.ok(fromBack(tall, x) > 0); assert.ok(fromBack(bot('Scoop'), both) > 0); assert.ok(fromBack(bot('Knocker'), both) > 0);
+});
+test('a robot that leaves the arena does not break the game', () => {
+  const { s, me } = fight(() => ({}), { time: 0.1, robot: bot('Whirl') }); for (const p of me.pieces) if (p !== me.main) p.body.setTranslation({ x: 30, y: -6, z: 0 }, true); for (let i = 0; i < 60; i++) s.step(); assert.ok(me.wheels.every((w) => !w.joint)); assert.ok(me.movers.every((d) => !d.joint));
 });
