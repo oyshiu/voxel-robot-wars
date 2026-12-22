@@ -205,7 +205,7 @@ export function toDef(r, glow = 0xe7b416, checked = {}) {
     S.fixed.forEach((s, i) => add(s, i, group, t.mass ? (m * 0.8 * volume(s.poly)) / vol : partMass(item, s)));
     if (t.axis) {
       S.plate.forEach((s, i) => add(s, `p${i}`, key, (m * 0.2) / S.plate.length, { vital: true, on: null }));
-      const a = turnVec(T0, t.axis), flip = mirrored(T0) ? -1 : 1; def.movers.push({ key, type: item.type, group, pivot: apply(T0, t.pivot(item.p)), axis: a.map((v) => v * flip), max: (item.max || 0) * D, reach: checked[key]?.reach ?? (item.max || 0) * D, jammed: !!checked[key]?.jammed, bind: item.key, speed: (item.speed ?? 100) / 100, rev: item.rev ? -1 : 1, torque: item.type === 'motor' ? 210 * (item.p.r / 0.11) ** 2 : 0, seat: key });
+      const a = turnVec(T0, t.axis), flip = mirrored(T0) ? -1 : 1; def.movers.push({ key, type: item.type, group, pivot: apply(T0, t.pivot(item.p)), axis: a.map((v) => v * flip), max: (item.max || 0) * D, stuck: checked[key]?.stuck || [], hits: checked[key]?.hits || [], close: checked[key]?.close || [], bind: item.key, speed: (item.speed ?? 100) / 100, rev: item.rev ? -1 : 1, torque: item.type === 'motor' ? 210 * (item.p.r / 0.11) ** 2 : 0, seat: key });
     }
   }
   const f = r.items[0].p, y = list[0].T0.t[1], g = (w, h, d, o) => ({ poly: bevel(place(box(w, h, d), o), 0.003), color: glow, glow: true });

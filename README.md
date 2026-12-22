@@ -9,7 +9,7 @@ Browser game about building combat robots from stretchable parts and testing the
   - `editor.js`, `arena.js`, `voxels.js`, `main.js`, `index.html`: what you see
 - `shapes/`: the newest direction, robots from real shapes instead of cells; its own editor, physics and arena
   - `parts.js`: every part, how parts sit on each other, symmetry, ready-made weapons, example robots, saving
-  - `geom.js`, `check.js`: solid shapes and cutting them into chunks; warnings about a robot
+  - `geom.js`, `check.js`: solid shapes and cutting them into chunks; warnings about a robot and which of its moving parts can hit the robot itself
   - `sim.js`, `arena.js`, `dummy.js`: physics, damage, the test arena and the crash dummy
   - `editor.js`, `view.js`, `main.js`, `index.html`: what you see
 - `v0/`: the first prototype, kept playable

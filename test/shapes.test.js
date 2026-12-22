@@ -75,3 +75,29 @@ test('a hard hit cracks a part and then takes it off', () => {
   s.hurt({ piece: P, part }, 50, 900, pt, rel, dirty); assert.ok(!P.parts.includes(part)); assert.equal(foe.lost, 1);
   P.rebuild(); for (let i = 0; i < 120; i++) s.step(); assert.ok(s.pieces.size > 9);
 });
+
+function alone(build, act, time = 3, frame = 'low') { // one robot on its own, built on top of a frame
+  const r = P.frameRobot(frame), put = (list, at) => P.attach(r, list, r.items[0].id, { s: 0, f: P.TOP, ...at }); build(put, r);
+  const c = inspect(r), s = new Sim(RAPIER), me = s.addRobot(P.toDef(r, 0, c.movers), { x: 0, y: 0.01, z: 0 }), own = [], top = me.movers.map(() => 0);
+  for (let i = 0; i < time * 120; i++) { const t = i / 120, a = act(t); me.input = { ...still, ...a, keys: new Set((a.fire || []).map((n) => me.movers[n].bind)) }; s.step(); me.movers.forEach((d, n) => { if (d.joint) top[n] = Math.max(top[n], d.type === 'hinge' ? s.angle(d) : s.rate(d)); }); own.push(...s.takeFx().filter((e) => e.own)); }
+  return { r, c, s, me, own, top };
+}
+const at = (t, ...on) => (t > 0.5 && t < 0.6 ? on : []);
+test('a hammer that hits its own robot stops there, does damage and comes back', () => {
+  const { c, s, me, own, top } = alone((put) => { put(P.WEAPONS.hammer.make(), { u: 0, v: 0 }); put([P.make('block', { p: { h: 0.4 } })], { u: 0, v: 0.75 }); }, (t) => ({ fire: at(t, 0) }), 3, 'long');
+  assert.ok(c.notes.some((n) => /hits your own block/.test(n)), c.notes.join()); assert.ok(own.length > 0 && own.length < 6, `${own.length}`); assert.ok(top[0] > 1.6 && top[0] < 2.45, `${top[0]}`); assert.ok(me.health < 1 && me.health > 0.8); assert.ok(Math.abs(s.angle(me.movers[0])) < 0.1);
+});
+test('a spinner crashes into a part in its way, and turns freely without it', () => {
+  const go = (block) => alone((put) => { put(P.WEAPONS.spinner.make(), { u: 0, v: 0 }); if (block) put([P.make('spike')], { u: 0.7, v: 0.7 }); }, (t) => ({ fire: at(t, 0) }));
+  const a = go(true), b = go(false); assert.ok(a.c.notes.some((n) => /will hit your own spike/.test(n))); assert.ok(a.own.length > 0); assert.ok(a.s.rate(a.me.movers[0]) < 5); assert.equal(b.own.length, 0); assert.equal(b.me.health, 1); assert.ok(b.top[0] > 40);
+});
+test('two weapons on one robot can hit each other', () => {
+  const { own, me } = alone((put) => { put(P.WEAPONS.spinner.make(), { u: 0, v: 0.5 }); put(P.WEAPONS.spinner.make(), { u: 0, v: -0.5 }); }, (t) => ({ fire: at(t, 0) }), 3, 'long'); assert.ok(own.length > 0); assert.ok(me.health > 0.9);
+});
+test('a second weapon that is out of the way slows nothing down', () => {
+  const { own, top, me } = alone((put, r) => { put(P.WEAPONS.saw.make(), { u: 0.3, v: 0.1 }); const h = P.make('hinge', { p: { w: 0.1, h: 0.08 } }); P.attach(r, [h], r.items[0].id, { s: 0, f: 1, u: 0.8, v: 0 }); P.attach(r, [P.make('spike')], h.id, {}); }, (t) => ({ fire: at(t, 0) })); assert.equal(own.length, 0); assert.ok(top[0] > 70, `${top}`); assert.ok(me.health > 0.99);
+});
+test('a stuck spinner is freed when the part that blocks it comes off', () => {
+  const { me, s, c } = alone((put, r) => { const m = put([P.make('motor')], { u: 0, v: 0 }); P.attach(r, [P.make('disc')], m.id, {}); put([P.make('block', { p: { h: 0.3 } })], { u: 0, v: 0.5 }); }, () => ({}), 0.2);
+  assert.ok(c.notes.some((n) => n.includes('stuck'))); assert.equal(me.movers[0].jammed, true); const part = me.main.parts.find((p) => p.name === 'Block'); s.hurt({ piece: me.main, part }, 100, 9999, me.main.at({ x: 0, y: 0.4, z: 0.3 }), { x: 0, y: 0, z: 5 }, new Set()); assert.equal(me.movers[0].jammed, false);
+});

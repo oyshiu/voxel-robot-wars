@@ -13,7 +13,7 @@ export class Arena {
   start(def, foe) {
     this.stop(); this.defs = [def, foe]; this.sim = new Sim(this.RAPIER, this.tune); this.sim.tune = this.tune;
     this.me = this.sim.addRobot(def, { x: 0, y: 0.01, z: -3.5 }, 0); this.foe = this.sim.addRobot(foe, { x: 0, y: 0.01, z: 1 }, Math.PI * 0.8, foe.movers.length ? 1 : this.tune.dummy);
-    Object.assign(this, { best: { air: 0, hit: 0, flips: 0 }, rest: this.foe.main.body.worldCom().y, acc: 0, jump: true, heading: 0, yaw: 0, upside: 0, zoom: 0 });
+    Object.assign(this, { best: { air: 0, hit: 0, flips: 0 }, rest: this.foe.main.body.worldCom().y, acc: 0, oops: 0, jump: true, heading: 0, yaw: 0, upside: 0, zoom: 0 });
   }
   stop() { for (const v of this.views.values()) this.world.remove(v.o); this.views.clear(); this.sparks.length = 0; this.sim?.destroy(); this.sim = null; }
   again() { this.start(...this.defs); }
@@ -46,7 +46,7 @@ export class Arena {
     if (e.type === 'flip' && e.robot === this.foe) { const n = ++this.best.flips; this.say(n === 1 ? 'Flipped it!' : `Flipped it! That makes ${n}.`); }
     if (e.type === 'off' && e.name) this.say(`${mine ? 'You lost' : `${foe} lost`} ${e.name === 'Wheel' || e.name === 'Tooth' ? 'a' : mine ? 'your' : 'its'} ${e.name.toLowerCase()}`);
     if (e.type === 'dead') this.say(mine ? 'Your robot is out. Press R to restart.' : `${foe} is knocked out. Press R to restart.`);
-    if (e.type !== 'hit' || e.soft) return; if (e.robots[0] && e.robots[1]) this.best.hit = Math.max(this.best.hit, e.e); this.shake = Math.min(0.16, this.shake + e.e / 22000);
+    if (e.type !== 'hit' || e.soft) return; if (e.own && e.robots[0] === this.me && !(this.sim.time < this.oops)) { this.oops = this.sim.time + 3; this.say('Your weapon hit your own robot'); } if (e.robots[0] && e.robots[1] && !e.own) this.best.hit = Math.max(this.best.hit, e.e); this.shake = Math.min(0.16, this.shake + e.e / 22000);
     for (let i = 0; i < Math.min(18, 2 + e.e / 70) && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(2 + Math.random() * 5), t: 0.12 + Math.random() * 0.35 });
   }
   follow(dt) {
