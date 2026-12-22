@@ -8,9 +8,11 @@ import { partMeshes, wheelMesh, trackMesh, stage } from './view.js';
 
 const place = (T) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T.x), new THREE.Vector3(...T.y), new THREE.Vector3(...T.z)).setPosition(...T.t);
 const UP = new THREE.Vector3(0, 1, 0), V = THREE.Vector3, Q = THREE.Quaternion, turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// how much further away the camera stands on an upright phone, so that both robots fit
+export const portrait = (camera) => Math.max(1, Math.min(1.6, 1 / camera.aspect));
 export class Arena {
-  constructor(RAPIER, scene, camera, say) {
-    Object.assign(this, { RAPIER, scene, camera, say, tune: { ...TUNE }, keys: new Set(), views: new Map(), world: new THREE.Group(), sparks: [], smoke: [], events: [], sim: null, slow: 1, fights: false, yaw: 0, pitch: 0.5, zoom: 0, heading: 0, shake: 0, acc: 0, look: new V(), best: {}, ground: null });
+  constructor(RAPIER, scene, camera, say, touch = false) {
+    Object.assign(this, { RAPIER, scene, camera, say, touch, tune: { ...TUNE }, keys: new Set(), views: new Map(), world: new THREE.Group(), sparks: [], smoke: [], events: [], sim: null, slow: 1, fights: false, yaw: 0, pitch: 0.5, zoom: 0, heading: 0, shake: 0, acc: 0, look: new V(), best: {}, ground: null });
     scene.add(this.world); this.traps = new TrapView(scene, stage(scene)); // ground: an arena with traps, or null for the plain one
     this.sparkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.014, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.7), toneMapped: false }), 260); this.sparkMesh.frustumCulled = false; scene.add(this.sparkMesh);
     this.smokeMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x3b3e44, roughness: 1, transparent: true, opacity: 0.32, depthWrite: false }), 90); this.smokeMesh.frustumCulled = false; this.smokeMesh.count = 0; scene.add(this.smokeMesh);
@@ -55,11 +57,11 @@ export class Arena {
   }
   effect(e) {
     this.events.push(e); const mine = e.robot === this.me, foe = this.foe.def.name;
-    if (e.type === 'hold') { if (e.robot === this.me) this.say(e.act === 'grab' ? 'Got it! Hold F to lift.' : 'Your claw is biting in!'); else if (e.foe === this.me) this.say(`${foe} has got hold of you`); return; }
+    if (e.type === 'hold') { if (e.robot === this.me) this.say(e.act === 'grab' ? `Got it! Hold ${this.touch ? 'Lift' : 'F'} to lift.` : 'Your claw is biting in!'); else if (e.foe === this.me) this.say(`${foe} has got hold of you`); return; }
     if (e.type === 'flip' && e.robot === this.foe) { const n = ++this.best.flips; this.say(n === 1 ? 'Flipped it!' : `Flipped it! That makes ${n}.`); }
     if (e.type === 'off' && e.name) this.say(`${mine ? 'You lost' : `${foe} lost`} ${e.name === 'Wheel' || e.name === 'Tooth' ? 'a' : mine ? 'your' : 'its'} ${e.name.toLowerCase()}`);
-    if (e.type === 'dead' && e.pit) { this.say(`${mine ? 'You' : foe} fell into the pit.${this.bout ? '' : ' Press R to restart.'}`); this.shake = 0.1; for (let i = 0; i < 8; i++) this.puff({ x: e.p.x, y: 0, z: e.p.z }, 1); return; }
-    if (e.type === 'dead') { this.say(`${mine ? 'Your' : foe}${e.counted ? `${mine ? ' robot' : ''} can't move and is counted out` : `${mine ? '' : "'s"} core broke`}.${this.bout ? '' : ' Press R to restart.'}`); if (!e.counted) { this.shake = 0.16; for (let i = 0; i < 60 && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 6), t: 0.3 + Math.random() * 0.5 }); for (let i = 0; i < 12; i++) this.puff(e.p, 1); } }
+    if (e.type === 'dead' && e.pit) { this.say(`${mine ? 'You' : foe} fell into the pit.${this.bout ? '' : ` ${this.touch ? 'Tap Restart to go again.' : 'Press R to restart.'}`}`); this.shake = 0.1; for (let i = 0; i < 8; i++) this.puff({ x: e.p.x, y: 0, z: e.p.z }, 1); return; }
+    if (e.type === 'dead') { this.say(`${mine ? 'Your' : foe}${e.counted ? `${mine ? ' robot' : ''} can't move and is counted out` : `${mine ? '' : "'s"} core broke`}.${this.bout ? '' : ` ${this.touch ? 'Tap Restart to go again.' : 'Press R to restart.'}`}`); if (!e.counted) { this.shake = 0.16; for (let i = 0; i < 60 && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 6), t: 0.3 + Math.random() * 0.5 }); for (let i = 0; i < 12; i++) this.puff(e.p, 1); } }
     if (e.type !== 'hit' || e.soft) return; if (e.own && e.robots[0] === this.me && !(this.sim.time < this.oops)) { this.oops = this.sim.time + 3; this.say('Your weapon hit your own robot'); } if (e.robots[0] && e.robots[1] && !e.own) this.best.hit = Math.max(this.best.hit, e.e); this.shake = Math.min(0.16, this.shake + e.e / 22000);
     for (let i = 0; i < Math.min(18, 2 + e.e / 70) && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(2 + Math.random() * 5), t: 0.12 + Math.random() * 0.35 });
   }
@@ -69,7 +71,7 @@ export class Arena {
     const t = this.foe.main.body.worldCom(), high = Math.max(0, t.y - 0.5) * Math.max(0, 1 - Math.hypot(t.x - p.x, t.z - p.z) / 7); this.zoom += (high - this.zoom) * (1 - Math.exp(-dt * (high > this.zoom ? 9 : 2))); p.y += this.zoom * 0.45;
     if (Math.hypot(fw.x, fw.z) > 0.4) this.heading += turnBy(Math.atan2(fw.x, fw.z) - this.heading) * (this.jump ? 1 : 1 - Math.exp(-dt * 2.2));
     this.look.lerp(p, this.jump ? 1 : 1 - Math.exp(-dt * 5)); this.jump = false;
-    const h = this.heading + Math.PI + this.yaw + 0.55, D = 5 + this.zoom * 1.5, c = Math.cos(this.pitch) * D, L = HALF - 0.3, cl = (x) => Math.max(-L, Math.min(L, x)), j = () => (Math.random() - 0.5) * this.shake; this.shake *= Math.exp(-dt * 9);
+    const h = this.heading + Math.PI + this.yaw + 0.55, D = (5 + this.zoom * 1.5) * portrait(this.camera), c = Math.cos(this.pitch) * D, L = HALF - 0.3, cl = (x) => Math.max(-L, Math.min(L, x)), j = () => (Math.random() - 0.5) * this.shake; this.shake *= Math.exp(-dt * 9);
     this.camera.position.set(cl(this.look.x + Math.sin(h) * c) + j(), this.look.y + Math.sin(this.pitch) * D + j(), cl(this.look.z + Math.cos(h) * c) + j()); this.camera.lookAt(this.look);
   }
 }

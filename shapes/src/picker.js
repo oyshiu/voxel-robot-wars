@@ -16,7 +16,7 @@ const CSS = `#picker{position:fixed;inset:0;z-index:7;background:#0e0f11e6;displ
 
 // bag: the player's pieces, see collection() in pieces.js; a team may only bring what they have
 // picture: (items, key, livery) => image url. on: { drive(robot), copy(robot), open(index), foe(id), team(robots) }
-export function picker({ picture, mine, bag, on }) {
+export function picker({ picture, dummyPicture, mine, bag, on }) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const el = document.createElement('div'); el.id = 'picker'; el.hidden = true;
   el.innerHTML = '<section role="dialog" aria-modal="true" aria-label="Robots"><header><h1></h1><button data-shut="1">Close</button></header><div class="tabs"></div><div class="cards"></div><footer hidden></footer></section>';
@@ -33,7 +33,7 @@ export function picker({ picture, mine, bag, on }) {
     $('.tabs').innerHTML = tabs.map((t) => `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('');
     const stock = roster.filter((q) => tab === 'All' || q.kind === tab).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)).map(stockCard), shutOut = (c) => c.startsWith('<button class="card locked'); // what you cannot bring yet goes last
     const own = tab === 'All' || tab === 'My robots' ? mine().map(mineCard) : [];
-    const dummy = mode === 'foe' && tab === 'All' ? [`<button class="card" data-id="dummy"><b>Crash dummy</b><small>No weapon, good for practice</small></button>`] : [];
+    const dummy = mode === 'foe' && tab === 'All' ? [`<button class="card" data-id="dummy"><img src="${dummyPicture()}" alt="" draggable="false"><b>Crash dummy</b><small>No weapon, good for practice</small></button>`] : [];
     $('.cards').innerHTML = [...dummy, ...(tab === 'My robots' ? own : mode === 'team' ? [...stock.filter((c) => !shutOut(c)), ...own.filter((c) => !shutOut(c)), ...[...stock, ...own].filter(shutOut)] : [...stock, ...own])].join('');
   }
   function teamFoot(why = '') {

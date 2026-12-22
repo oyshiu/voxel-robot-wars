@@ -43,7 +43,7 @@ test('the ready-made arenas are complete, and traps never stand on each other or
   assert.ok(blocked(makeTrap('spikes', STARTS[0]), [])); assert.ok(blocked(makeTrap('spikes'), [makeTrap('pit')])); assert.equal(blocked(makeTrap('spikes', { x: 2 }), [makeTrap('pit')]), null);
 });
 test('an arena comes back from its code, and a tampered one is cleaned', async () => {
-  for (const a of READY) { const b = await unpackArena(`Try this:\n${await packArena(a)}\n`); assert.deepEqual([b.name, b.traps], [a.name, a.traps]); assert.notEqual(b.id, a.id); }
+  for (const a of READY) { const b = await unpackArena(`Try this:\n${await packArena(a)}\n`); assert.deepEqual([b.name, b.traps], [a.name, a.traps]); assert.notEqual(b.id, a.id); assert.equal((await unpackArena(`Try ${await packArena(a)} tonight`)).name, a.name); }
   const code = (o) => `ARENA0.${Buffer.from(JSON.stringify(o)).toString('base64url')}`, a = await unpackArena(code({ name: 'x'.repeat(99), traps: [{ type: 'constructor' }, null, { type: 'pit', x: 1e9, z: 'a', size: 99, when: 'never', every: -5, turn: 77 }, { type: 'flipper', x: 0, z: 0, power: 1e9 }, { type: 'flipper', x: 0.2, z: 0 }] }));
   assert.equal(a.name.length, 24); assert.deepEqual(a.traps.map((t) => t.type), ['pit', 'flipper']); assert.deepEqual([a.traps[0].x, a.traps[0].size, a.traps[0].when, a.traps[0].turn], [7.75, 2.5, 'open', 3]); assert.equal(a.traps[1].power, 1.3);
   for (const t of ['', 'ARENA1.', 'ROBOT1.abc', code([]), code({ traps: 5 })]) await assert.rejects(unpackArena(t)); assert.equal(cleanArena(null), null); assert.equal(cleanArena({ traps: Array.from({ length: 99 }, (_, i) => ({ type: 'saw', x: -8 + (i % 17), z: -4 + 2 * Math.floor(i / 17) })) }).traps.length, MOST);
