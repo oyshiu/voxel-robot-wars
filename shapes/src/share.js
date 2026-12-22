@@ -1,5 +1,5 @@
 // Turns robots into a short text that can be kept anywhere or sent to someone, and back again.
-import { TYPES, KEYS, PAINTS, make, stamp, uid, resolve, solidsOf } from './parts.js';
+import { TYPES, ACTS, moveOf, KEYS, PAINTS, make, stamp, uid, resolve, solidsOf } from './parts.js';
 import { MATERIALS } from './materials.js';
 import { cleanLivery } from './livery.js';
 
@@ -31,7 +31,7 @@ function clean(o) {
     const p = {}; for (const q in t.params) p[q] = num(i.p?.[q], t.params[q][1], t.params[q][2], t.params[q][0]); if ('teeth' in p) p.teeth = Math.round(p.teeth);
     const x = { p, on: on?.id ?? null, spin: num(i.spin, -180, 180, 0), tilt: num(i.tilt, -90, 90, 0), mat: Object.hasOwn(MATERIALS, i.mat) ? i.mat : t.mat, paint: PAINTS.includes(i.paint) ? i.paint : null }; if ('mirror' in i) x.mirror = !!i.mirror; if ('copies' in i) x.copies = Math.round(num(i.copies, 1, 4, 1));
     x.at = {}; for (const [q, a, b, whole] of on ? PLACE : []) if (q in Object(i.at)) { const v = num(i.at[q], a, b, 0); x.at[q] = whole ? Math.round(v) : v; }
-    if (t.floor) x.floor = !!i.floor; if (t.axis) x.key = Object.hasOwn(KEYS, i.key) ? i.key : 'Space'; if (i.type === 'motor') { x.speed = num(i.speed, 20, 100, 100); x.rev = !!i.rev; } if (i.type === 'hinge') x.max = num(i.max, 20, 180, make('hinge').max);
+    if (t.floor) x.floor = !!i.floor; if (t.axis) x.key = Object.hasOwn(KEYS, i.key) ? i.key : 'Space'; if (t.move === 'motor') { x.speed = num(i.speed, 20, 100, 100); x.rev = !!i.rev; } if (i.type === 'hinge') { x.max = num(i.max, 20, 180, make('hinge').max); if (Object.hasOwn(ACTS, i.act) && i.act !== 'swing') x.act = i.act; }
     times[k] = (k ? times[i.on] : 1) * (x.copies || 1) * (x.mirror ? 2 : 1); items.push((made[k] = make(i.type, x)));
   });
   if (times.reduce((a, b) => a + b, 0) > COPIES) return null;

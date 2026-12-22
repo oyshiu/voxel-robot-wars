@@ -1,9 +1,9 @@
 // The workbench: shows the robot, and lets you pull, tilt, drag and place parts on it.
 import * as THREE from 'three';
-import { TYPES, partMass, resolve, solidsOf, faceFrame, stance, get, family, make, stamp, weaponFor, setParam, removeItem, cut, isMover } from './parts.js';
-import { apply, turnVec, invert, compose, turnY, turnX, move, normalOf } from './geom.js';
+import { TYPES, TOP, partMass, resolve, solidsOf, faceFrame, stance, get, family, make, stamp, weaponFor, setParam, removeItem, cut, isMover, moveOf, motionOf, topSpeed, torqueOf, WEAPONS } from './parts.js';
+import { apply, turnVec, invert, compose, turnY, move, normalOf } from './geom.js';
 import { inspect } from './check.js';
-import { geometry, look, outline, skin, paintMaterial, wheelMesh } from './view.js';
+import { geometry, look, outline, skin, paintMaterial, wheelMesh, trackMesh } from './view.js';
 import { liveryOf, colourOf, patternOf } from './livery.js';
 
 const V = THREE.Vector3, ORANGE = 0xff7a1a, BLUE = 0x2ea8ff, DEG = 180 / Math.PI;
@@ -41,6 +41,7 @@ export class Editor {
       if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? livery.trim); w.rotation.z = Math.PI / 2; if (g) w.traverse((o) => { if (o.isMesh) o.material = this.ghost; }); w.updateMatrix(); const outer = new THREE.Group(); outer.add(w); add(outer, { s: 0 }); if (sel) outer.add(new THREE.LineSegments(outline(solidWheel(item.p)), this.line)); continue; }
       const S = solidsOf(item, I.T0);
       S.fixed.forEach((s, i) => { const mat = s.mat || item.mat, o = new THREE.Mesh(g ? geometry(look(s.poly)) : skin(s.poly, mat, colourOf(livery, item, s, t.color), { trim: livery.trim, pattern: patternOf(livery, item) }), g ? this.ghost : paintMaterial(mat)); o.castShadow = o.receiveShadow = true; add(o, { s: i }); if (sel) add(new THREE.LineSegments(outline(s.poly), this.line), {}); });
+      if (item.type === 'track') { const o = trackMesh(item.p, item.paint ?? livery.trim); if (g) o.traverse((q) => { if (q.isMesh) q.material = this.ghost; }); const outer = new THREE.Group(); outer.add(o); add(outer, { s: 0 }); }
       S.plate.forEach((s, i) => { const o = new THREE.Mesh(g ? geometry(look(s.poly)) : skin(s.poly, 'steel', livery.trim), g ? this.ghost : paintMaterial('steel')); o.castShadow = o.receiveShadow = true; add(o, { s: i, plate: true }); });
     }
     if (this.checked?.balance) { this.dot.visible = !this.motion; this.dot.position.set(this.checked.balance[0], 0.5, this.checked.balance[1]); const f = this.list[0]; this.dot.position.y = f.T.t[1] + f.item.p.h * 0.5; } else this.dot.visible = false;
@@ -63,7 +64,7 @@ export class Editor {
     };
     // torus lies in its own xy plane: map it so that angle 0 is "forward" and grows the way the value grows
     const plane = (x, y) => ({ x, y, z: [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], t: [0, 0, 0] });
-    if (t.spin && item.type !== 'disc' && item.type !== 'dome') ring('spin', compose(base, plane([0, 0, 1], [1, 0, 0])), size + 0.1, (item.spin || 0) / DEG);
+    if (t.spin && !['disc', 'dome', 'shell'].includes(item.type)) ring('spin', compose(base, plane([0, 0, 1], [1, 0, 0])), size + 0.1, (item.spin || 0) / DEG);
     if (t.tilt && !item.floor) ring('tilt', compose(compose(compose(base, turnY((item.spin || 0) / DEG)), move(e)), plane([0, 0, 1], [0, 1, 0])), size + 0.02, (item.tilt || 0) / DEG);
   }
 
@@ -80,11 +81,11 @@ export class Editor {
   spot(h, item) {
     if (!h) return null; const { I } = h, parent = I.item, t = TYPES[parent.type]; if (parent.type === 'wheel') return null;
     const inv = invert(I.T0), p = apply(inv, h.p), n = turnVec(inv, h.n), side = (at, centred) => ({ on: parent.id, at, mirror: this.symmetry && !centred });
-    if (item.type === 'wheel') { if (parent.type !== 'frame') return null; const F = faceFrame(solidsOf(parent, I.T0).fixed[0].poly, 1), right = p[0] >= 0 || this.symmetry, k = clamp(p[2] / F.hx, -0.95, 0.95); return { on: parent.id, at: { s: 0, f: right ? 1 : 0, u: right ? k : -k, v: clamp((p[1] - F.t[1]) / F.hz, -0.9, 0.9) }, mirror: this.symmetry }; }
+    if (item.type === 'wheel' || item.type === 'track') { if (parent.type !== 'frame') return null; const F = faceFrame(solidsOf(parent, I.T0).fixed[0].poly, 1), right = p[0] >= 0 || this.symmetry, k = item.type === 'track' ? clamp(snap(p[2]) / F.hx, -0.5, 0.5) : clamp(p[2] / F.hx, -0.95, 0.95); return { on: parent.id, at: { s: 0, f: right ? 1 : 0, u: right ? k : -k, v: clamp(snap(p[1] - F.t[1]) / F.hz, -0.9, 0.9) }, mirror: this.symmetry }; }
     if (t.mount) { const x = parent.type === 'hinge' ? clamp(snap(p[0]), -parent.p.w / 2 + 0.05, parent.p.w / 2 - 0.05) : 0; return side({ x, z: 0 }, Math.abs(apply(I.T0, [x, 0, 0])[0]) < 0.02); }
     const poly = solidsOf(parent, I.T0).fixed[h.s].poly; let f = 0, best = -9; poly.forEach((q, i) => { const N = normalOf(q), d = dot(N, n) - Math.abs(dot(N, sub(p, q[0]))) * 2; if (d > best) { best = d; f = i; } });
     const F = faceFrame(poly, f), d = sub(p, F.t), a = clamp(snap(dot(d, F.x)), -F.hx, F.hx), b = clamp(snap(dot(d, F.z)), -F.hz, F.hz), at = { s: h.s, f, u: F.hx ? +(a / F.hx).toFixed(4) : 0, v: F.hz ? +(b / F.hz).toFixed(4) : 0 };
-    const w = apply(I.T0, F.t.map((v, i) => v + F.x[i] * a + F.z[i] * b)); return { ...side(at, Math.abs(w[0]) < 0.02), spun: I.group?.item.type === 'motor' };
+    const w = apply(I.T0, F.t.map((v, i) => v + F.x[i] * a + F.z[i] * b)); return { ...side(at, Math.abs(w[0]) < 0.02), spun: !!I.group && moveOf(I.group.item) === 'motor' };
   }
 
   // ---------- placing ----------
@@ -92,13 +93,14 @@ export class Editor {
   cancel() { if (this.placing) { this.placing = null; this.draw(); this.onChange(); } else this.select(null); }
   build(at) { // the items that would be added at this spot
     const w = this.placing, c = w.list ? stamp(w.list) : w.weapon ? weaponFor(this.robot, w.weapon, at.at) : [make(w.type)]; Object.assign(c[0], { on: at.on, at: at.at, mirror: at.mirror, spin: (c[0].spin || 0) + this.turn });
-    if (w.weapon === 'saw' && at.at.f !== undefined && Math.abs(at.at.u) < 0.02) { const F = this.list[0].item.p; c[0].at = { ...at.at, u: 0.17 / (F.w / 2) }; } if (w.weapon) c[0].mirror = false;
-    if (at.spun && (at.at.u || at.at.v)) c[0].copies = 2; if (c[0].type === 'wheel') { c[0].spin = 0; const o = this.robot.items.find((i) => i.type === 'wheel'); if (o) { c[0].p = { ...o.p }; c[0].paint = o.paint; } } return c;
+    if (w.weapon === 'saw' && at.at.f !== undefined && Math.abs(at.at.u) < 0.02) { const F = this.list[0].item.p; c[0].at = { ...at.at, u: 0.17 / (F.w / 2) }; } if (w.weapon) { c[0].mirror = false; if (WEAPONS[w.weapon].centre && at.at.f === TOP) { const F = this.list[0].item.p; c[0].at = { ...at.at, u: 0, v: (F.front - F.back) / (F.l - F.front - F.back) }; } }
+    if (at.spun && (at.at.u || at.at.v)) c[0].copies = 2; if (c[0].type === 'wheel') { c[0].spin = 0; const o = this.robot.items.find((i) => i.type === 'wheel'); if (o && !w.list) { c[0].p = { ...o.p }; c[0].paint = o.paint; } } return c;
   }
   hoverPlace() {
-    const h = this.hit(), at = h && this.spot(h, { type: this.placing.type || 'hinge' }), k = at && JSON.stringify([at, this.turn, this.symmetry]); if (k === this.cache) return; this.cache = k; this.ghosts = at ? this.build(at) : null; this.draw(this.ghosts); this.info = null;
+    const h = this.hit(), at = h && this.spot(h, { type: this.placing.type || this.placing.list?.[0].type || 'hinge' }), k = at && JSON.stringify([at, this.turn, this.symmetry]); if (k === this.cache) return; this.cache = k; this.ghosts = at ? this.build(at) : null; this.draw(this.ghosts); this.info = null;
   }
-  place() { if (!this.ghosts) return false; const add = this.ghosts, again = this.placing; this.placing = null; this.ghosts = null; this.cache = null; this.sel = add[0].id; this.selKey = null; this.change(() => { this.robot.items.push(...add); }); this.onPlaced?.(again); return true; }
+  place() { if (!this.ghosts) return false; const add = this.ghosts, again = this.placing; this.placing = null; this.ghosts = null; this.cache = null; this.sel = add[0].id; this.selKey = null; this.change(() => { if (add[0].type === 'track') for (const w of this.robot.items.filter((i) => i.type === 'wheel' && i.on === add[0].on)) removeItem(this.robot, w.id); this.robot.items.push(...add); }); // tracks take the place of the wheels
+    this.onPlaced?.(again); return true; }
 
   // ---------- dragging ----------
   down() {
@@ -135,16 +137,16 @@ export class Editor {
   // what a spinning weapon means in a fight, estimated from its shape
   power(m) {
     const list = this.list.filter((I) => { for (let g = I.group; g; g = this.list.find((q) => q.key === g.key)?.group) if (g.item.id === m.id) return true; return false; }), M = this.list.find((I) => I.item.id === m.id); if (!list.length || !M) return null;
-    const p = apply(M.T0, TYPES[m.type].pivot(m.p)), k = M.T0.y; let J = 0.05, far = 0.1, kg = 0;
+    const p = apply(M.T0, TYPES[m.type].pivot(m.p)), k = turnVec(M.T0, TYPES[m.type].axis); let J = 0.05, far = 0.1, kg = 0;
     for (const I of list) for (const s of solidsOf(I.item, I.T0).fixed) { const pts = s.poly.flat().map((q) => { const e = sub(apply(I.T0, q), p), h = dot(e, k); return Math.sqrt(Math.max(0, dot(e, e) - h * h)); }), t = TYPES[I.item.type], w = t.mass ? t.mass(I.item.p) / solidsOf(I.item, I.T0).fixed.length : partMass(I.item, s); kg += w; far = Math.max(far, ...pts); J += (w * pts.reduce((a, d) => a + d * d, 0) / pts.length) * 0.6; }
-    const w = Math.min(80, 32 / far) * ((m.speed ?? 100) / 100); return { kg, energy: 0.5 * J * w * w, tip: w * far, time: (J * w) / (210 * (m.p.r / 0.11) ** 2) };
+    const w = topSpeed(m, far); return { kg, energy: 0.5 * J * w * w, tip: w * far, time: (J * w) / torqueOf(m) };
   }
-  play() { const m = this.selected && this.moverOf(this.selected); if (!m) return; const c = Object.entries(this.checked.movers).find(([k]) => k.split('.')[0].replace(/m$/, '') === m.id)?.[1]; this.motion = { id: m.id, type: m.type, t: 0, reach: c?.reach ?? 1, rev: m.rev ? -1 : 1, turn: c?.turn ?? Infinity, stuck: c?.stuck.length }; this.drawGizmo(); }
+  play() { const m = this.selected && this.moverOf(this.selected); if (!m) return; const c = Object.entries(this.checked.movers).find(([k]) => k.split('.')[0].replace(/m$/, '') === m.id)?.[1]; this.motion = { id: m.id, type: moveOf(m), t: 0, reach: c?.reach ?? 1, rev: m.rev ? -1 : 1, turn: c?.turn ?? Infinity, stuck: c?.stuck.length }; this.drawGizmo(); }
   stop() { if (this.motion) { this.motion = null; this.draw(); } }
   tick(dt) {
-    const M = this.motion; if (M) { M.t += dt; const f = M.t / 1.8; if (f >= 1 && M.type === 'hinge') { this.stop(); return; } if (M.t > 3) { this.stop(); return; }
+    const M = this.motion; if (M) { M.t += dt; const f = M.t / 1.8; if (f >= 1 && M.type !== 'motor') { this.stop(); return; } if (M.t > 3) { this.stop(); return; }
       const a = M.type === 'motor' ? (M.stuck ? Math.sin(M.t * 30) * 0.02 : Math.min(M.t * M.t * 5, M.turn) * M.rev) : Math.sin(Math.min(1, f) * Math.PI) * M.reach, pose = new Map(resolve(this.robot, { [M.id]: a }).map((I) => [I.key, I]));
-      for (const o of this.body.children) { const I = o.userData.I, q = pose.get(I.key); if (!q) continue; let T = q.T; if (o.userData.plate && I.item.id === M.id) { const p = TYPES[M.type].pivot(I.item.p); T = compose(q.T, compose(compose(move(p), M.type === 'motor' ? turnY(a) : turnX(-a)), move(p.map((v) => -v)))); } o.matrix.copy(matrix(T)); o.matrixWorldNeedsUpdate = true; } return; }
+      for (const o of this.body.children) { const I = o.userData.I, q = pose.get(I.key); if (!q) continue; let T = q.T; if (o.userData.plate && I.item.id === M.id) T = compose(q.T, motionOf(I.item, a)); o.matrix.copy(matrix(T)); o.matrixWorldNeedsUpdate = true; } return; }
     const hot = this.drag?.id || (!this.placing && this.handleAt()?.userData.id); this.hot = hot;
     for (const h of this.handles) { const u = h.userData, on = u.id === hot; if (u.kind === 'pull') { const w = new V().setFromMatrixPosition(h.matrixWorld), z = clamp(this.camera.position.distanceTo(w) / 3.6, 0.45, 1.4); h.scale.setScalar(on ? z * 1.35 : z); h.material.color.setHex(on ? 0xffffff : ORANGE); } else { u.ball.material.color.setHex(on ? 0xffffff : BLUE); u.line.material.color.setHex(on ? 0xffffff : BLUE); u.ball.scale.setScalar(on ? 1.35 : 1); } }
   }
