@@ -28,6 +28,7 @@ const TRACK = 0.8; // tracks push harder than wheels but run slower
 const CHEW = 3; // weapons cut through armour and other weapons faster than through a core
 const EDGE = 0.4; // a running weapon wears down this much from its own hits
 const FALL = 0.2; // help: the core takes less from landing on the floor or hitting a wall than from a weapon
+const LAND = 0.7, AIRTIME = 1.6, LANDING = { swing: 60, flip: 265, grab: 950, crush: 500, punch: 550 }; // but a robot that was thrown or is being carried feels it when it comes down or meets a wall: this much of the energy, until this many seconds after it was let go, and at most so much per throw or hold
 const OWN_HIT = 0.5; // help: hitting yourself hurts half as much
 const v3 = (x, y, z) => ({ x, y, z }), add = (a, b) => v3(a.x + b.x, a.y + b.y, a.z + b.z), sub = (a, b) => v3(a.x - b.x, a.y - b.y, a.z - b.z), mul = (a, s) => v3(a.x * s, a.y * s, a.z * s);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z, len = (a) => Math.hypot(a.x, a.y, a.z), cross = (a, b) => v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
@@ -140,12 +141,12 @@ export class Sim {
       }
       if (d.act === 'grab' || d.act === 'crush') { if (jaw(this, R, d, down) && !d.hold) busy = true; continue; }
       if (d.type === 'slide') { // tap: punches out and pulls back. lift: pushes slowly
-        if (tap && d.a < d.reach * 0.2) { d.kick = 0.3; d.spent = 0; } d.kick = Math.max(0, d.kick - STEP); if (d.a > d.reach - 0.03) d.kick = 0; d.fresh = d.kick ? 0.1 : Math.max(0, (d.fresh || 0) - STEP); if (d.kick) { R.steady = 0.4; plant = true; } if (!I.lift) d.halt = Infinity;
+        if (tap && d.a < d.reach * 0.2) { d.kick = 0.3; d.spent = 0; d.throws = {}; } d.kick = Math.max(0, d.kick - STEP); if (d.a > d.reach - 0.03) d.kick = 0; d.fresh = d.kick ? 0.1 : Math.max(0, (d.fresh || 0) - STEP); if (d.kick) { R.steady = 0.4; plant = true; } if (!I.lift) d.halt = Infinity;
         J.setMotorMaxForce((d.kick ? 20000 : I.lift ? 6000 : 2500) * T); J.configureMotorVelocity(d.kick ? 9 : clamp(((I.lift ? Math.min(d.reach, d.halt) : 0) - d.a) * 14, -1.2, 0.8), 8000); continue;
       }
       const flip = d.act === 'flip', lift = I.lift && !flip; if (flip) d.gas = Math.min(1, d.gas + STEP / REFILL);
       // tap: full power until the top, then it drops back on its own. lift: slow and strong, holds while the key is down
-      const a = d.a; if (tap && a < 0.3 && (!flip || d.gas >= 1)) { d.kick = 0.2 + d.max * 0.13; d.spent = 0; if (flip) d.gas = 0; } d.kick = Math.max(0, d.kick - STEP); if (a > d.max - (d.max > 1.4 ? 0.03 : 0.12)) d.kick = 0; d.fresh = d.kick ? 0.1 : Math.max(0, (d.fresh || 0) - STEP);
+      const a = d.a; if (tap && a < 0.3 && (!flip || d.gas >= 1)) { d.kick = 0.2 + d.max * 0.13; d.spent = 0; d.throws = {}; if (flip) d.gas = 0; } d.kick = Math.max(0, d.kick - STEP); if (a > d.max - (d.max > 1.4 ? 0.03 : 0.12)) d.kick = 0; d.fresh = d.kick ? 0.1 : Math.max(0, (d.fresh || 0) - STEP);
       // help: what a hinge carries is slick while it digs in and grips once it lifts, and the frame resists being kicked over
       const grip = d.kick || lift ? 0.75 : 0; if (grip !== d.grip) { d.grip = grip; this.grip(d, grip); }
       if (d.kick) R.steady = 0.7; if (d.kick || lift) busy = true;
@@ -210,6 +211,7 @@ export class Sim {
     this.world.contactPair(c1, c2, (m, flipped) => { for (let i = 0; i < m.numContacts(); i++) { const s = m.contactImpulse(i); if (s <= best) continue; best = s; const c = flipped ? c2 : c1; pt = add(c.translation(), rot(c.rotation(), m.localContactPoint1(i))); n = m.normal(); } });
     const own = A && B && A.piece.robot && A.piece.robot === B.piece.robot; if (!pt) return;
     if (own) for (const d of A.piece.robot.movers) if (d.type !== 'motor' && (d.piece === A.piece || d.piece === B.piece)) { d.kick = 0; d.halt = Math.min(d.halt, d.a); } // a hinge that runs into its own robot stops pushing
+    if (!own && A?.piece.robot && B?.piece.robot) { this.launch(A, B); this.launch(B, A); }
     const rel = sub(A ? A.piece.velAt(pt) : v3(0, 0, 0), B ? B.piece.velAt(pt) : v3(0, 0, 0)), speed = len(rel), vn = Math.abs(dot(rel, n)); if (vn < 1.3 && speed < 9) return;
     // energy of the hit; a fast blade that only scrapes along still bites
     let E = 0.5 * J * (vn + (speed > 9 ? SCRAPE * (speed - vn) : 0)) * this.tune.damage; if (E < 15) return;
@@ -224,6 +226,7 @@ export class Sim {
     const ha = A ? MATERIALS[A.mat].hard : 1.5, hb = B ? MATERIALS[B.mat].hard : 1.5;
     if (A) this.hurt(A, (wear(A, wa, wb) * E * hb) / (ha + hb), J, pt, rel, dirty, !B);
     if (B) this.hurt(B, (wear(B, wb, wa) * E * ha) / (ha + hb), J, pt, rel, dirty, !A);
+    if (!A || !B) this.land(A || B, E, pt, rel, dirty);
     if (!own) { this.shake(A, wa, wb, (E * hb) / (ha + hb), pt, rel, dirty, cuts(wb)); this.shake(B, wb, wa, (E * ha) / (ha + hb), pt, rel, dirty, cuts(wa)); }
     if (E > 40) this.fx.push({ type: 'hit', own, p: pt, e: E, soft: A?.mat === 'rubber' || B?.mat === 'rubber', robots: [A?.piece.robot, B?.piece.robot] });
   }
@@ -233,6 +236,15 @@ export class Sim {
     const swing = (d) => { const p = d.piece, I = p.body.mass() * d.radius ** 2; return I * d.fast ** 2; };
     if (mine) { const a = swing(mine), b = swing(theirs); E *= b / (a + b + 1); }
     this.hurt({ piece: R.main, part: R.core }, E * SHOCK, 0, pt, rel, dirty);
+  }
+  // a lifter, flipper, jaw or punch that is working on another robot: from now on its fall counts. Every new throw or hold counts afresh
+  launch(a, b) {
+    const d = a.piece.robot.movers.find((q) => q.piece === a.piece && q.type !== 'motor' && !(q.type === 'hinge' && q.act !== 'flip' && q.max > 1.4) && (q.fresh || q.hold)), R = b.piece.robot; if (!d) return;
+    if (d.throws !== R.thrower || !(this.time < R.airborne)) { R.thrower = d.throws; R.landing = LANDING[d.type === 'slide' ? 'punch' : d.act]; } R.airborne = this.time + AIRTIME;
+  }
+  land(o, E, pt, rel, dirty) {
+    const R = o.piece.robot; if (!R || R.dead || !(this.time < R.airborne) || R.landing <= 0) return;
+    const e = Math.min(E * LAND, R.landing); R.landing -= e; this.hurt({ piece: R.main, part: R.core }, e, 0, pt, rel, dirty);
   }
   // help: what a punch or a drum does to the other robot as a whole; real hits mostly slide off its slopes
   toss(d, R, punch, E) {
@@ -277,7 +289,7 @@ export class Sim {
   // turns parts into a loose body that keeps moving the way it was
   shed(P, parts, rel, small = false) {
     const n = this.track(new Piece(this, null, 'loose', parts)); n.from = P.robot || P.from; n.small = small; n.spawn(P.body.translation(), P.body.rotation());
-    const r = () => this.random() - 0.5, v = P.velAt(n.body.worldCom()); n.body.setLinvel(v3(v.x + rel.x * 0.1 + r() * 2, v.y + 1 + this.random() * 1.5, v.z + rel.z * 0.1 + r() * 2), true); n.body.setAngvel(add(P.w, v3(r() * 8, r() * 8, r() * 8)), true); n.p0 = P.p0; n.q0 = P.q0;
+    const r = () => this.random() - 0.5, v = P.velAt(n.body.worldCom()); n.body.setLinvel(v3(v.x + rel.x * 0.1 + r() * 2, v.y + 1 + this.random() * 1.5, v.z + rel.z * 0.1 + r() * 2), true); n.body.setAngvel(add(P.w, v3(r() * 8, r() * 8, r() * 8)), true); n.p0 = P.p0; n.q0 = P.q0; n.remember(); // a trap can break it off just before the physics step, and it may hit something in that same step
   }
   free(P, name) {
     const R = P.robot; if (!R) return; forget(this, P); P.from = R; R.pieces.delete(P); P.robot = null; P.kind = 'loose'; for (const h of P.handles) this.world.getCollider(h)?.setCollisionGroups(P.groups());

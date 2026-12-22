@@ -3,7 +3,7 @@ import { STEP } from './sim.js';
 
 const HOLD = { grab: 6, crush: 4 }; // seconds a jaw can hold on before it has to open again
 const REST = 1.2; // how long it then stays open
-const BITE = 130, EVERY = 0.3; // damage energy of each bite of a crusher, and the seconds between them
+const BITE = 165, EVERY = 0.3; // damage energy of each bite of a crusher, and the seconds between them
 const DEEPER = 0.25; // each next bite without letting go is this much stronger
 const THROUGH = 2.5; // the point goes through armour more easily than through a core
 const AIR = 0.03; // a bite needs something this close to the point
@@ -39,7 +39,7 @@ function seize(sim, R, d) {
     const { piece, part } = found.w, mine = d.piece.local(found.p), at = piece.local(found.p), { JointData } = sim.R;
     // a grabber holds the other robot stiffly so it can be carried, a crusher pins it on one point
     const data = d.act === 'grab' ? JointData.fixed(mine, { x: 0, y: 0, z: 0, w: 1 }, at, times(conj(piece.body.rotation()), d.piece.body.rotation())) : JointData.spherical(mine, at);
-    d.hold = { piece, part, mine, at, time: 0, bites: 0, joint: sim.world.createImpulseJoint(data, d.piece.body, piece.body, true) }; sim.fx.push({ type: 'hold', robot: R, foe: piece.robot, act: d.act, p: found.p }); return;
+    d.throws = {}; d.hold = { piece, part, mine, at, time: 0, bites: 0, joint: sim.world.createImpulseJoint(data, d.piece.body, piece.body, true) }; sim.fx.push({ type: 'hold', robot: R, foe: piece.robot, act: d.act, p: found.p }); return;
   }
 }
 const turn = (q, v) => { const u = times(times(q, { ...v, w: 0 }), conj(q)); return { x: u.x, y: u.y, z: u.z }; };
