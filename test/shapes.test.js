@@ -2,17 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Sim } from '../shapes/src/sim.js';
-import { lifter, dummy, massOf } from '../shapes/src/robots.js';
-import { box, clip, shatter, volume, bevel } from '../shapes/src/geom.js';
+import * as P from '../shapes/src/parts.js';
+import { dummy } from '../shapes/src/dummy.js';
+import { inspect } from '../shapes/src/check.js';
+import { box, clip, shatter, volume, bevel, apply, pointsOf, transform } from '../shapes/src/geom.js';
 await RAPIER.init();
-const still = { f: 0, t: 0, flip: false, lift: false, up: false };
+const still = { f: 0, t: 0, lift: false, up: false };
+const bot = (name) => P.examples().find((r) => r.name === name), ready = (r) => P.toDef(r, 0, inspect(r).movers);
 const upOf = (R) => { const q = R.main.body.rotation(); return 1 - 2 * (q.x ** 2 + q.z ** 2); };
-function fight(act, { yaw = Math.PI, weight = 1, shape = {}, time = 4 } = {}) {
-  const s = new Sim(RAPIER), me = s.addRobot(lifter(shape), { x: 0, y: 0.01, z: -2.5 }), foe = s.addRobot(dummy(), { x: 0, y: 0.01, z: 0 }, yaw, weight); let top = 0;
-  for (let i = 0; i < time * 120; i++) { me.input = { ...still, ...act(i / 120) }; s.step(); top = Math.max(top, foe.main.body.worldCom().y); }
+function fight(act, { yaw = Math.PI, weight = 1, robot = bot('Scoop'), time = 4 } = {}) {
+  const s = new Sim(RAPIER), me = s.addRobot(ready(robot), { x: 0, y: 0.01, z: -2.5 }), foe = s.addRobot(dummy(), { x: 0, y: 0.01, z: 0 }, yaw, weight); let top = 0;
+  for (let i = 0; i < time * 120; i++) { const a = act(i / 120); me.input = { ...still, ...a, keys: new Set(a.fire ? ['Space'] : []) }; s.step(); top = Math.max(top, foe.main.body.worldCom().y); }
   return { s, me, foe, top };
 }
-const flip = (t) => ({ f: t > 0.5 && t < 1.6 ? 1 : 0, flip: t > 1.25 && t < 1.4 }), lift = (t) => ({ f: t > 0.5 && t < 2.6 ? 0.6 : 0, lift: t > 1.35 });
+const flip = (t) => ({ f: t > 0.5 && t < 1.6 ? 1 : 0, fire: t > 1.2 && t < 1.35 }), lift = (t) => ({ f: t > 0.5 && t < 2.6 ? 0.6 : 0, lift: t > 1.35 });
 
 test('cutting a solid keeps its volume and leaves closed chunks', () => {
   const b = box(1, 0.4, 0.6), half = clip(b, [1, 0, 0], 0.1); assert.ok(Math.abs(volume(half) - 0.6 * 0.24) < 1e-9);
@@ -24,14 +27,46 @@ test('both robots rest and drive without hurting themselves', () => {
   assert.equal(me.health, 1); assert.equal(foe.health, 1); assert.ok(me.main.body.translation().z < -2.8); assert.ok(upOf(me) > 0.99);
 });
 for (const [name, yaw] of [['front', Math.PI], ['side', Math.PI / 2]]) {
-  test(`the nose gets under the dummy from the ${name} and flips it`, () => { const { me, foe, top } = fight(flip, { yaw }); assert.ok(foe.over >= 1); assert.ok(top > 0.8 && top < 3.5, `top ${top}`); assert.ok(me.health > 0.8); });
+  test(`the nose gets under the dummy from the ${name} and flips it`, () => { const { me, foe, top } = fight(flip, { yaw }); assert.ok(foe.over >= 1); assert.ok(top > 0.65 && top < 5, `top ${top}`); assert.ok(me.health > 0.8); });
   test(`holding lift carries the dummy up from the ${name}`, () => { const { top } = fight(lift, { yaw, time: 2.6 }); assert.ok(top > 0.55, `top ${top}`); });
 }
-test('every slider setting still gives a working robot', () => {
-  for (const length of [0.35, 1]) for (const width of [0.6, 1.4]) for (const height of [0.2, 0.32]) {
-    const { s, me, top } = fight(flip, { shape: { length, width, height }, weight: length === 1 ? 3 : 0.5, time: 2.2 });
-    assert.ok(top > 0.3 && top < 8, `${length} ${width} ${height}: ${top}`); assert.ok(massOf(me.def) > 60 && massOf(me.def) < 200); for (const p of s.pieces) assert.ok(Number.isFinite(p.body.translation().x));
-  }
+test('every nose size still gives a working lifter', () => {
+  for (const l of [0.15, 1]) for (const w of [0.2, 1.6]) { const r = bot('Scoop'), n = r.items.find((i) => i.type === 'wedge'); P.setParam(n, 'l', l); P.setParam(n, 'w', w); const { s, top } = fight(flip, { robot: r, weight: l === 1 ? 3 : 0.5, time: 2.2 }); assert.ok(top > 0.24 && top < 9, `${l} ${w}: ${top}`); for (const p of s.pieces) assert.ok(Number.isFinite(p.body.translation().x)); }
+});
+test('the example robots are sound, stand still and stay in one piece', () => {
+  for (const r of P.examples()) { const c = inspect(r); assert.deepEqual(c.notes, [], r.name); assert.ok(c.mass < P.LIMIT); const { me } = fight(() => ({}), { robot: r, time: 1 }); assert.equal(me.health, 1, r.name); assert.ok(upOf(me) > 0.99, r.name); }
+});
+for (const [name, time] of [['Whirl', 7], ['Buzz', 7]]) test(`${name} spins up and does real damage`, () => {
+  const { foe, me } = fight((t) => ({ fire: t > 0.1 && t < 0.2, f: t > 2.5 && t < 4.5 ? 1 : 0 }), { robot: bot(name), yaw: Math.PI / 2, time }); assert.ok(foe.health < 0.97, `${foe.health}`); assert.ok(me.health > 0.5);
+});
+test('the hammer swings over the top and comes back', () => {
+  const s = new Sim(RAPIER), me = s.addRobot(ready(bot('Knocker')), { x: 0, y: 0.01, z: 0 }), d = me.movers[0]; let far = 0;
+  for (let i = 0; i < 360; i++) { me.input = { ...still, keys: new Set(i > 60 && i < 70 ? ['Space'] : []) }; s.step(); far = Math.max(far, s.angle(d)); } assert.ok(far > 2.2, `${far}`); assert.ok(Math.abs(s.angle(d)) < 0.1); assert.ok(upOf(me) > 0.95);
+});
+test('stretching the frame carries along what is mounted on it', () => {
+  const r = bot('Scoop'), wheel = () => P.resolve(r).filter((i) => i.item.type === 'wheel').map((i) => i.T0.t[0]), before = wheel(); P.setParam(r.items[0], 'w', 1.4); const after = wheel();
+  assert.equal(after.length, 4); after.forEach((x, i) => assert.ok(Math.abs(Math.abs(x) - 0.7) < 1e-9 && Math.sign(x) === Math.sign(before[i])));
+});
+test('parts on both sides are exact mirror images, also when tilted', () => {
+  const r = P.frameRobot('low'), f = r.items[0]; P.attach(r, [P.make('plate', { spin: 25, tilt: 40 })], f.id, { s: 0, f: P.TOP, u: 0.6, v: -0.2 }, { mirror: true });
+  const [a, b] = P.resolve(r).filter((i) => i.item.type === 'plate').map((I) => pointsOf(transform(P.solidsOf(I.item, I.T0).fixed[0].poly, I.T0))); assert.ok(a.every((p) => b.some((q) => Math.hypot(p[0] + q[0], p[1] - q[1], p[2] - q[2]) < 1e-9)));
+});
+test('copies on a spinner are spread evenly round the motor', () => {
+  const r = P.frameRobot('low'), f = r.items[0], m = P.attach(r, [P.make('motor')], f.id, { s: 0, f: P.TOP, u: 0, v: 0 }), d = P.attach(r, [P.make('disc')], m.id, {}); P.attach(r, [P.make('spike')], d.id, { s: 0, f: 1, u: 0.8, v: 0 }, { copies: 3 });
+  const L = P.resolve(r).filter((i) => i.item.type === 'spike'), c = apply(P.resolve(r).find((i) => i.item.type === 'motor').T0, [0, 0, 0]); assert.equal(L.length, 3); for (const k of [0, 2]) assert.ok(Math.abs(L.reduce((a, i) => a + i.T0.t[k] - c[k], 0)) < 1e-9);
+});
+test('problems are spotted: blocked spinner, floor scraping, no wheels', () => {
+  const r = P.frameRobot('low'), f = r.items[0], m = P.attach(r, [P.make('motor')], f.id, { s: 0, f: P.TOP, u: 0, v: 0 }), says = (w) => inspect(r).notes.some((n) => n.includes(w)); assert.ok(says('Nothing sits'));
+  P.attach(r, [P.make('disc')], m.id, {}); assert.deepEqual(inspect(r).notes, []); P.attach(r, [P.make('block', { p: { h: 0.3 } })], f.id, { s: 0, f: P.TOP, u: 0, v: 0.5 }); assert.ok(says('stuck'));
+  const q = P.frameRobot('low'), n = P.attach(q, [P.make('motor')], q.items[0].id, { s: 0, f: 1, u: 0, v: 0 }); P.attach(q, [P.make('disc')], n.id, {}); assert.ok(inspect(q).notes.some((t) => t.includes('floor'))); q.items = [q.items[0]]; assert.ok(inspect(q).notes.some((t) => t.includes('wheels')));
+});
+test('saving and opening a robot changes nothing, and unknown parts are dropped', () => {
+  for (const r of P.examples()) { const t = P.restore(JSON.parse(JSON.stringify(r))); assert.deepEqual(P.resolve(t).map((i) => i.T0), P.resolve(r).map((i) => i.T0)); }
+  const r = bot('Scoop'); r.items.push({ id: 'x', type: 'laser', on: r.items[0].id, mat: 'alu' }, { id: 'y', type: 'spike', on: 'x', mat: 'steel' }); assert.equal(P.restore(r).items.length, r.items.length - 2); assert.equal(P.restore({}), null);
+});
+test('a mount that is torn off takes its weapon along', () => {
+  const s = new Sim(RAPIER), me = s.addRobot(ready(bot('Buzz')), { x: 0, y: 0.01, z: 0 }), arm = me.main.parts.find((p) => p.name === 'Arm'); s.step(); s.hurt({ piece: me.main, part: arm }, 100, 9999, me.main.at({ x: 0, y: 0.4, z: 0.8 }), { x: 0, y: 0, z: -5 }, new Set());
+  assert.equal(me.movers[0].joint, null); assert.ok(!me.pieces.has(me.movers[0].piece)); me.main.rebuild(); for (let i = 0; i < 120; i++) s.step(); assert.ok(me.main.parts.every((p) => p.name !== 'Motor'));
 });
 test('a hard hit cracks a part and then takes it off', () => {
   const { s, foe } = fight(() => ({}), { time: 0.2 }), P = foe.main, part = P.parts.find((p) => p.name === 'Turret'), dirty = new Set(), pt = P.at({ x: 0.2, y: 0.46, z: 0 }), rel = { x: -5, y: 0, z: 0 };

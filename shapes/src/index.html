@@ -3,46 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Robot Lifter Test</title>
-<meta name="claude:search" content="A small browser test for a robot combat game with real physics. Drive a low-poly robot with a thin wedge nose under a crash dummy, then lift it slowly or flip it into the air. Sliders change the nose shape, flip power, dummy weight and gravity, and parts dent, crack and tear off. Dark arena with grey robots and yellow and blue accents.">
+<title>Robot Shape Workshop</title>
+<meta name="claude:search" content="A browser game prototype for building low-poly combat robots and testing them with real physics. Start from a frame that drives, add ready-made weapons such as a lifter, hammer, spinning bar or saw, then stretch, tilt and drag wedges, plates, spikes and discs onto any surface. Fight a crash dummy or your own robots; parts dent, crack and tear off. Dark workshop look with grey robots, orange arrows and blue rings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--ink:#f0f1f3;--dim:#a9afb9;--y:#e7b416;--p:#1c1e22e6;--b:#2c3036;--l:#41464f}
+:root{color-scheme:dark;--ink:#f0f1f3;--dim:#a9afb9;--y:#e7b416;--p:#1c1e22;--b:#2c3036;--l:#41464f;--bad:#ff8f7d}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#1b1d20;color:var(--ink);font:500 15px/1.35 "Chakra Petch",system-ui,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:#2b2e33;color:var(--ink);font:500 15px/1.35 "Chakra Petch",system-ui,sans-serif}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-button{font:inherit;color:inherit;background:var(--b);border:1px solid var(--l);border-radius:6px;min-height:38px;padding:4px 12px;cursor:pointer}button:hover{background:#383d45}button.on{background:#4a3d12;border-color:var(--y)}
+button,select,input{font:inherit;color:inherit}
+button,select{background:var(--b);border:1px solid var(--l);border-radius:6px;min-height:36px;padding:4px 10px;cursor:pointer}button:hover:not(:disabled),select:hover{background:#383d45}button:disabled{opacity:.4;cursor:default}button.on{background:#4a3d12;border-color:var(--y)}
 :focus-visible{outline:2px solid var(--y);outline-offset:1px}
-.ui{position:fixed;z-index:2}body[data-mode=loading] .ui{display:none}
-#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;padding:20px}body:not([data-mode=loading]) #loading{display:none}
-/* the bar stays slightly see-through: Chromium can clip the canvas under a fully opaque full-width bar */
-#top{inset:0 0 auto;display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;background:#1c1e22f5}
-#score{left:10px;top:64px;width:220px;background:var(--p);border-radius:8px;padding:10px 12px;display:grid;gap:8px}
-.row{display:flex;justify-content:space-between;font-weight:600}.bar{height:7px;background:#0e0f11;border-radius:4px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--y)}.foe .bar i{background:#39b8ff}
-dl{margin:2px 0 0;display:grid;grid-template-columns:1fr auto;gap:2px 10px}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right}
-#panel{right:10px;top:64px;width:230px;background:var(--p);border-radius:8px;padding:8px 12px}#panel summary{cursor:pointer;font-weight:700;min-height:26px}
-#sliders{display:grid;gap:4px;margin:4px 0 8px}#sliders label{display:grid;grid-template-columns:1fr auto;color:var(--dim)}#sliders output{color:var(--ink)}#sliders input{grid-column:1/-1;accent-color:var(--y);width:100%;margin:0;height:24px}
-#keys{left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px 16px;text-shadow:0 1px 3px #000;pointer-events:none}
+input[type=text]{background:#121316;border:1px solid var(--l);border-radius:6px;min-height:36px;padding:4px 10px;font-size:16px}input[type=range]{accent-color:var(--y);width:100%;margin:0;height:24px}
 kbd{font:inherit;font-size:13px;background:#121316;border:1px solid var(--l);border-radius:4px;padding:0 5px;margin-right:6px}
-#toast{left:50%;top:70px;transform:translateX(-50%);background:var(--y);color:#16140c;font-weight:600;border-radius:8px;padding:8px 16px;max-width:90vw;z-index:4}
-#pads{display:none;left:10px;right:10px;bottom:14px;justify-content:space-between;align-items:end;user-select:none;-webkit-user-select:none;pointer-events:none}#pads button{min-width:58px;min-height:58px;background:#2c3036cc;touch-action:none;pointer-events:auto}#pads div{display:grid;grid-template-columns:repeat(3,58px);gap:6px}#pads .r{grid-template-columns:repeat(2,72px)}
-@media(pointer:coarse){#pads{display:flex}#keys{display:none}}
-@media(max-width:700px){#score{width:150px;font-size:13px;top:104px}#panel{width:170px;top:104px;font-size:13px}#keys{font-size:13px}#toast{top:auto;bottom:160px;width:max-content}}
+h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font-size:14px}
+.primary{background:var(--y);color:#16140c;border-color:var(--y);font-weight:700}.primary:hover{background:#f6c62e!important}
+.ui{position:fixed;z-index:2;display:none}body[data-mode=editor] .e,body[data-mode=arena] .a{display:flex}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;background:#2b2e33;z-index:9;padding:20px}body:not([data-mode=loading]) #loading{display:none}
+/* top bars stay slightly see-through: Chromium can clip the canvas under a fully opaque full-width bar */
+.top{inset:0 0 auto;gap:6px;padding:8px 10px;background:#1c1e22f5;align-items:center;min-height:54px;white-space:nowrap}.top .sp{flex:1}.top label{display:flex;align-items:center;gap:7px;color:var(--dim)}.top select{color:var(--ink)}
+#pick{width:130px}#name{width:140px}#massBox{width:140px;font-size:14px}#massBox i,.bar{display:block;height:7px;background:#0e0f11;border-radius:4px;overflow:hidden;margin-top:3px}u{display:block;height:100%;background:var(--y);text-decoration:none}#massBox.over{color:var(--bad)}#massBox.over u{background:#e0532f}
+.side{top:54px;background:var(--p);flex-direction:column;gap:9px;padding:10px;overflow-y:auto;scrollbar-width:thin}#left{left:0;bottom:0;width:232px}#right{right:0;width:262px;max-height:calc(100% - 118px);border-radius:0 0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.grid.two{grid-template-columns:1fr 1fr}.tile{position:relative}.grid [data-kind]{width:100%;height:100%;padding:2px 2px 6px;display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:1.1;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none}.grid img{width:58px;height:58px}.two img{width:84px;height:72px;object-fit:cover}.x{position:absolute;right:0;top:0;min-height:24px;width:24px;padding:0;line-height:1}
+#detail{display:flex;flex-direction:column;gap:8px}#detail:empty{display:none}#detail h2{display:flex;justify-content:space-between;align-items:baseline;font-size:17px}#detail h2 small{font-weight:500;color:var(--dim);font-size:14px}summary{cursor:pointer;font-weight:700;min-height:28px}
+.mats{display:grid;gap:5px}.mats button{display:grid;grid-template-columns:92px 1fr;align-items:center;text-align:left;padding:4px 8px;gap:8px}.mats b{font-weight:600}.mats small{display:grid;grid-template-columns:54px 1fr;align-items:center;gap:1px 4px;font-size:13px;line-height:1.15;color:var(--dim)}.mats i{height:5px;background:#0e0f11;border-radius:3px;overflow:hidden}
+.paints{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}.paints button{min-height:0;aspect-ratio:1;padding:0;border-radius:5px}.paints .on{outline:2px solid var(--y);outline-offset:1px}
+.sl{display:grid;grid-template-columns:1fr auto;color:var(--dim);font-size:14px}.sl output{color:var(--ink)}.sl input{grid-column:1/-1}
+.seg{display:flex;flex:1}.seg button{flex:1;border-radius:0;padding:4px 5px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg button+button{margin-left:-1px}.f{display:flex;align-items:center;gap:8px}.f>span{flex:0 0 48px;color:var(--dim)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:5px}.power{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.power b{display:block;font-size:17px;line-height:1.15}.power span{color:var(--dim);font-size:13px}
+#issues{margin:0;padding:0;list-style:none;display:grid;gap:5px;font-size:14px}#issues li{background:#472019;color:#ffd9d1;border-radius:6px;padding:6px 8px}#issues:empty{display:none}
+#bottom{bottom:10px;left:242px;right:10px;gap:10px;align-items:center;justify-content:space-between;pointer-events:none;flex-wrap:wrap}#bottom>*{pointer-events:auto;background:var(--p);border-radius:8px;padding:7px 10px}#hint{font-size:16px;font-weight:600}#views{display:flex;gap:4px}#views button{min-height:32px}
+#tip{position:fixed;left:0;top:0;z-index:5;background:#0e0f11;border-radius:5px;padding:3px 8px;font-size:14px;pointer-events:none;white-space:nowrap}
+#toast{position:fixed;z-index:6;left:50%;top:70px;transform:translateX(-50%);background:var(--y);color:#16140c;font-weight:600;border-radius:8px;padding:9px 16px;max-width:90vw}#back2{position:fixed;z-index:6;left:50%;bottom:70px;transform:translateX(-50%)}
+#start{position:fixed;inset:0;z-index:7;background:#0e0f11cc;display:grid;place-items:center;padding:16px;overflow:auto}#start section{background:var(--p);border-radius:12px;padding:20px;display:grid;gap:14px;justify-items:start;max-width:720px}#start h1{font-size:28px;margin:0;line-height:1.1}#frames{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}#frames button{display:grid;justify-items:center;gap:2px;padding:10px;text-align:center}#frames img{width:100%;max-width:170px}#frames b{font-size:18px}#frames span{color:var(--dim);font-size:14px}
+#score{left:10px;top:64px;width:220px;background:#1c1e22e6;border-radius:8px;padding:10px 12px;flex-direction:column;gap:8px}.row{display:flex;justify-content:space-between;gap:8px;font-weight:600}.foe u{background:#39b8ff}dl{margin:2px 0 0;display:grid;grid-template-columns:1fr auto;gap:2px 10px}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right}
+#panel{right:10px;top:64px;width:220px;background:#1c1e22e6;border-radius:8px;padding:8px 12px}#tune{width:100%}#sliders{display:grid;gap:4px;margin:4px 0 8px}
+#keys{left:10px;right:10px;bottom:10px;flex-wrap:wrap;gap:6px 16px;text-shadow:0 1px 3px #000;pointer-events:none}
+#pads{left:10px;right:10px;bottom:14px;justify-content:space-between;align-items:end;user-select:none;-webkit-user-select:none;pointer-events:none}#pads button{min-width:58px;min-height:58px;background:#2c3036cc;touch-action:none;pointer-events:auto}#pads div{display:grid;grid-template-columns:repeat(3,58px);gap:6px}#pads .r{grid-template-columns:repeat(2,72px)}
+@media(pointer:fine){#pads{display:none!important}}@media(pointer:coarse){#keys{display:none!important}}
+@media(max-width:1120px){.opt{display:none}}
+@media(max-width:900px){.opt2{display:none}#left{width:176px}#right{width:206px}#bottom{left:186px}.grid{grid-template-columns:1fr 1fr}.two img{width:66px;height:58px}.mats button{grid-template-columns:1fr}.mats small{display:none}#name{width:100px}#pick{width:96px}#massBox{width:100px}}
+@media(max-width:700px){.top{flex-wrap:wrap}#name,#views{display:none}#left{top:auto;left:0;right:0;width:auto;height:148px;flex-direction:row;overflow:auto hidden}#left h2,#left p{display:none}#left .grid{display:flex}#left .grid,#left .tile{flex:none}#left .tile{width:76px}#right{top:100px;width:190px;max-height:calc(100% - 330px)}#bottom{left:8px;right:8px;bottom:154px}#hint{font-size:14px}#score{top:104px;width:165px;font-size:13px}#panel{top:104px;width:165px;font-size:13px}}
 </style>
 </head>
 <body data-mode="loading">
-<canvas id="c"></canvas><div id="loading">Setting up the arena…</div>
-<header id="top" class="ui"><button id="again">Restart</button><button id="mode">Dummy stands still</button><button id="slow">Normal speed</button><button id="mute">Sound on</button></header>
-<section id="score" class="ui" aria-label="Score">
-  <div><div class="row"><span>You</span><span id="mePct"></span></div><div class="bar"><i id="meBar"></i></div></div>
-  <div class="foe"><div class="row"><span>Dummy</span><span id="foePct"></span></div><div class="bar"><i id="foeBar"></i></div></div>
-  <dl><dt>Flips</dt><dd id="flips"></dd><dt>Highest throw</dt><dd id="air"></dd><dt>Hardest hit</dt><dd id="hit"></dd></dl>
-</section>
-<section id="panel" class="ui"><details open><summary>Shape and power</summary><div id="sliders"></div><button id="reset">Reset sliders</button></details></section>
-<div id="toast" class="ui" role="status" hidden></div>
-<div id="keys" class="ui"><span><kbd>W A S D</kbd>Drive</span><span><kbd>Space</kbd>Flip</span><span><kbd>F</kbd>Hold to lift</span><span><kbd>X</kbd>Roll back over</span><span><kbd>T</kbd>Slow motion</span><span><kbd>R</kbd>Restart</span></div>
-<div id="pads" class="ui"><div><span></span><button data-hold="KeyW" aria-label="Forward">▲</button><span></span><button data-hold="KeyA" aria-label="Left">◀</button><button data-hold="KeyS" aria-label="Back">▼</button><button data-hold="KeyD" aria-label="Right">▶</button></div><div class="r"><button data-hold="KeyF">Lift</button><button data-hold="Space">Flip</button><button data-hold="KeyX">Roll</button></div></div>
+<canvas id="c"></canvas><div id="loading">Setting up the workshop…</div>
+<div id="toast" role="status" hidden></div><div id="tip" hidden></div><button id="back2" hidden>Bring the deleted robot back</button>
+<header class="top ui e">
+  <select id="pick" aria-label="Robot"></select><input id="name" type="text" maxlength="24" aria-label="Robot name" autocomplete="off"><button id="new">New</button><button id="copy" class="opt2">Copy</button><button id="del" class="opt">Delete</button><span class="sp"></span>
+  <button id="undo">Undo</button><button id="redo" class="opt2">Redo</button><button id="sym" title="Put side parts on both sides (M)">Symmetry</button><div id="massBox"><span id="mass"></span><i><u id="massBar"></u></i></div><button id="test" class="primary">Test robot</button>
+</header>
+<aside id="left" class="side ui e" aria-label="Parts"></aside>
+<aside id="right" class="side ui e" aria-label="Selected part"><ul id="issues"></ul><div id="detail"></div></aside>
+<div id="bottom" class="ui e"><p id="hint" aria-live="polite"></p><div id="views"><button data-view="angle">Angle</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button></div></div>
+<div id="start" hidden><section role="dialog" aria-label="New robot"><h1>Pick a frame</h1><div id="frames"></div><button data-close="1">Cancel</button></section></div>
+<header class="top ui a"><button id="home" class="primary">Back to editor</button><button id="again">Restart</button><label>Target <select id="foe"></select></label><button id="mode">Target stands still</button><span class="sp"></span><button id="slow">Normal speed</button><button id="mute" class="opt2">Sound on</button></header>
+<section id="score" class="ui a" aria-label="Score"><div><div class="row"><span id="meName"></span><span id="mePct"></span></div><div class="bar"><u id="meBar"></u></div></div><div class="foe"><div class="row"><span id="foeName"></span><span id="foePct"></span></div><div class="bar"><u id="foeBar"></u></div></div><dl id="stats"></dl></section>
+<section id="panel" class="ui a"><details id="tune" open><summary>Physics sliders</summary><div id="sliders"></div><button id="reset">Reset sliders</button></details></section>
+<div id="keys" class="ui a"></div>
+<div id="pads" class="ui a"><div><span></span><button data-hold="KeyW" aria-label="Forward">▲</button><span></span><button data-hold="KeyA" aria-label="Left">◀</button><button data-hold="KeyS" aria-label="Back">▼</button><button data-hold="KeyD" aria-label="Right">▶</button></div><div class="r"><button data-hold="KeyF">Lift</button><button data-hold="fire">Weapon</button><button data-hold="KeyX">Roll</button></div></div>
 <script>/*BUNDLE*/</script>
 </body>
 </html>

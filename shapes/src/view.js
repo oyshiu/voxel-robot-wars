@@ -1,17 +1,21 @@
 // Turns the shaped parts into meshes and builds the arena around them.
 import * as THREE from 'three';
 import { bevel, cone, place, box, normalOf } from './geom.js';
-import { MATERIALS } from './robots.js';
+import { MATERIALS } from './materials.js';
 import { HALF } from './sim.js';
 
 const mats = new Map(), looks = new WeakMap();
-const material = (mat, color) => { const k = mat + color; if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, metalness: MATERIALS[mat].metal, roughness: MATERIALS[mat].rough })); return mats.get(k); };
+export const material = (mat, color) => { const k = mat + color; if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, metalness: MATERIALS[mat].metal, roughness: MATERIALS[mat].rough })); return mats.get(k); };
 const glow = (color, dead) => { const k = `glow${color}${dead}`; if (!mats.has(k)) mats.set(k, dead ? new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 }) : new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.9), toneMapped: false })); return mats.get(k); };
 export function geometry(poly) {
   if (looks.has(poly)) return looks.get(poly);
   const pos = [], nor = []; for (const f of poly) { const n = normalOf(f); for (let i = 1; i < f.length - 1; i++) for (const p of [f[0], f[i], f[i + 1]]) { pos.push(...p); nor.push(...n); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); looks.set(poly, g); return g;
 }
+const looksOf = new WeakMap();
+export const look = (poly) => { if (!looksOf.has(poly)) looksOf.set(poly, bevel(poly, 0.008)); return looksOf.get(poly); };
+const lines = new WeakMap();
+export function outline(poly) { if (!lines.has(poly)) { const pos = []; for (const f of poly) f.forEach((p, i) => pos.push(...p, ...f[(i + 1) % f.length])); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lines.set(poly, g); } return lines.get(poly); }
 const chunkLook = (c) => (c.look ||= bevel(c.poly, 0.007));
 const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
 export function partMeshes(p, dead) {

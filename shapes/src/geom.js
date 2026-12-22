@@ -8,7 +8,7 @@ const uniq = (pts) => { const out = []; for (const p of pts) if (!out.some((q) =
 export const pointsOf = (poly) => uniq(poly.flat());
 
 // every face turned so it looks outwards
-const outward = (poly) => { const c = mean(pointsOf(poly)); return poly.map((f) => (dot(normalOf(f), sub(mean(f), c)) < 0 ? [...f].reverse() : f)); };
+export const outward = (poly) => { const c = mean(pointsOf(poly)); return poly.map((f) => (dot(normalOf(f), sub(mean(f), c)) < 0 ? [...f].reverse() : f)); };
 
 // a side view (list of [z, y]) pulled out from x0 to x1; taper pulls both ends in towards the front and top
 export function prism(side, x0, x1, inset = () => 0) {
@@ -75,3 +75,17 @@ export function shatter(poly, n, seed = 1) {
   }
   return seeds.map((a) => seeds.reduce((c, b) => { if (!c || a === b) return c; const nrm = unit(sub(b, a)); return clip(c, nrm, dot(nrm, a.map((v, i) => (v + b[i]) / 2))); }, poly)).filter((c) => c && volume(c) > 1e-6);
 }
+
+// ---------- positions: three axes and an origin; may include a mirror ----------
+export const move = (t) => ({ x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], t });
+export const MIRROR = { x: [-1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], t: [0, 0, 0] };
+export const turnX = (a) => { const c = Math.cos(a), s = Math.sin(a); return { x: [1, 0, 0], y: [0, c, s], z: [0, -s, c], t: [0, 0, 0] }; };
+export const turnY = (a) => { const c = Math.cos(a), s = Math.sin(a); return { x: [c, 0, -s], y: [0, 1, 0], z: [s, 0, c], t: [0, 0, 0] }; };
+export const turnVec = (T, p) => [0, 1, 2].map((i) => T.x[i] * p[0] + T.y[i] * p[1] + T.z[i] * p[2]);
+export const apply = (T, p) => turnVec(T, p).map((v, i) => v + T.t[i]);
+export const compose = (A, B) => ({ x: turnVec(A, B.x), y: turnVec(A, B.y), z: turnVec(A, B.z), t: apply(A, B.t) });
+export const invert = (T) => { const R = { x: [T.x[0], T.y[0], T.z[0]], y: [T.x[1], T.y[1], T.z[1]], z: [T.x[2], T.y[2], T.z[2]], t: [0, 0, 0] }; return { ...R, t: turnVec(R, T.t).map((v) => -v) }; };
+export const mirrored = (T) => dot(cross(T.x, T.y), T.z) < 0;
+export const transform = (poly, T) => outward(poly.map((f) => f.map((p) => apply(T, p))));
+// a floor plan (list of [x, z]) with a thickness
+export function slab(plan, y0, y1) { const a = plan.map(([x, z]) => [x, y0, z]), b = plan.map(([x, z]) => [x, y1, z]); return outward([a, b, ...plan.map((_, i) => { const j = (i + 1) % plan.length; return [a[i], a[j], b[j], b[i]]; })]); }
