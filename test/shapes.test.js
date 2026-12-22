@@ -142,3 +142,8 @@ test('X rolls a robot back over only when its shape helps, and a weapon helps to
 test('a robot that leaves the arena does not break the game', () => {
   const { s, me } = fight(() => ({}), { time: 0.1, robot: bot('Whirl') }); for (const p of me.pieces) if (p !== me.main) p.body.setTranslation({ x: 30, y: -6, z: 0 }, true); for (let i = 0; i < 60; i++) s.step(); assert.ok(me.wheels.every((w) => !w.joint)); assert.ok(me.movers.every((d) => !d.joint));
 });
+test('a huge hit throws a robot over, but not up to the roof', () => {
+  const s = new Sim(RAPIER, {}, 1), me = s.addRobot(ready(P.frameRobot('low')), { x: 0, y: 0.01, z: 0 }), B = me.main.body; let high = 0;
+  for (let i = 0; i < 60; i++) s.step(); for (const p of me.pieces) p.body.setLinvel({ x: 0, y: 14, z: 0 }, true); B.setAngvel({ x: 60, y: 0, z: 0 }, true);
+  for (let i = 0; i < 240; i++) { s.step(); high = Math.max(high, B.worldCom().y); if (i === 30) { const w = B.angvel(); assert.ok(Math.hypot(w.x, w.y, w.z) < 20); } } assert.ok(high > 0.7 && high < 2.2, `${high}`);
+});

@@ -6,6 +6,7 @@ const REST = 1.2; // how long it then stays open
 const BITE = 130, EVERY = 0.3; // damage energy of each bite of a crusher, and the seconds between them
 const DEEPER = 0.25; // each next bite without letting go is this much stronger
 const THROUGH = 2.5; // the point goes through armour more easily than through a core
+const AIR = 0.03; // a bite needs something this close to the point
 const SLIP = 0.14; // pulled this far apart, the jaw loses its hold
 const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }), len = (a) => Math.hypot(a.x, a.y, a.z), conj = (q) => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
 const times = (a, b) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z });
@@ -44,6 +45,8 @@ function seize(sim, R, d) {
 const turn = (q, v) => { const u = times(times(q, { ...v, w: 0 }), conj(q)); return { x: u.x, y: u.y, z: u.z }; };
 function bite(sim, d) {
   const h = d.hold, n = Math.floor(h.time / EVERY); if (n <= h.bites) return; h.bites = n;
-  const S = h.piece.robot, p = h.piece.at(h.at), E = BITE * (1 + DEEPER * (n - 1)) * sim.tune.damage * (h.part && !h.part.core ? THROUGH : 1), dirty = new Set();
+  const p = h.piece.at(h.at), gone = Math.min(...h.piece.handles.map((k) => len(sub(sim.world.getCollider(k).projectPoint(p, true).point, p)))) > AIR;
+  if (gone) { letGo(sim, d); return; } // what it held has crumbled away, so it closes again on what is left
+  const S = h.piece.robot, E = BITE * (1 + DEEPER * (n - 1)) * sim.tune.damage * (h.part && !h.part.core ? THROUGH : 1), dirty = new Set();
   sim.hurt({ piece: h.piece, part: h.part }, E, 0, p, { x: 0, y: -3, z: 0 }, dirty); sim.fx.push({ type: 'hit', p, e: E, soft: false, robots: [d.piece.robot, S] }); sim.tidy(dirty);
 }
