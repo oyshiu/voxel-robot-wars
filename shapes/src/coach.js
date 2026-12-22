@@ -32,9 +32,11 @@ export function chance(a, b, arena = null) {
   return clamp(p, 0.05, 0.95);
 }
 
+const STALE = 0.3; // how much a team of only familiar faces counts against it, next to how well it covers the others
 // three robots that together have an answer to most others, different every time
 // owned: the pieces the player has; the computer then keeps to those, so a new player meets starter robots. guest: it also brings one robot with one piece more
-export function bringTeam(rnd = Math.random, arena = null, { owned = null, guest = false } = {}) {
+// recent: ids of the robots it brought to the last matches, newest first; it would rather bring others
+export function bringTeam(rnd = Math.random, arena = null, { owned = null, guest = false, recent = [] } = {}) {
   const extra = (r) => (owned ? needsOfStock(r.id).filter((p) => !owned.includes(p)).length : 0), most = guest ? 1 : 0;
   const all = roster.map((q) => stock(q.id)), pool = all.filter((r, i) => !roster[i].silly && extra(r) <= most), guests = pool.filter(extra).length > 0, odds = pool.map((a) => all.map((b) => (a.id === b.id ? 0.5 : chance(a, b, arena))));
   const draw = () => {
@@ -42,7 +44,8 @@ export function bringTeam(rnd = Math.random, arena = null, { owned = null, guest
     while (out.length < TEAM) { const i = left.splice(Math.floor(rnd() * left.length), 1)[0]; if (fits(i)) out.push(i); } return out;
   };
   const cover = (t) => mean(roster.map((_, j) => Math.max(...t.map((i) => odds[i][j]))));
-  return Array.from({ length: 6 }, draw).sort((a, b) => cover(b) - cover(a))[0].map((i) => pool[i]); // the best of a few, not the best there is
+  const seen = (t) => mean(t.map((i) => { const n = recent.indexOf(pool[i].id); return n < 0 ? 0 : n < TEAM ? 1 : 0.5; })), worth = (t) => cover(t) - STALE * seen(t);
+  return Array.from({ length: 6 }, draw).map((t) => [worth(t), t]).sort((a, b) => b[0] - a[0])[0][1].map((i) => pool[i]); // the best of a few, not the best there is
 }
 
 // Two picks at the same moment: how often to choose each row so the other side cannot profit from knowing it. Both sides keep answering what the other did so far

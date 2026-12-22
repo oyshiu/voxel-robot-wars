@@ -48,6 +48,7 @@ test('the computer knows every ready-built robot, and recognises the weapon of a
 });
 test('the computer brings three different kinds of robot, not always the same', () => {
   const rnd = random(5), seen = new Set(); for (let i = 0; i < 20; i++) { const t = bringTeam(rnd); assert.equal(new Set(t.map(kindOf)).size, TEAM); for (const r of t) { seen.add(r.id); assert.equal(unfit(r), null); } } assert.ok(seen.size > 8, `${seen.size}`);
+  let recent = [], again = 0; for (let i = 0; i < 40; i++) { const t = bringTeam(rnd, null, { owned: [], recent }).map((r) => r.id); again += t.filter((id) => recent.slice(0, TEAM).includes(id)).length; recent = [...t, ...recent].slice(0, TEAM * 2); } assert.ok(again < 40, `${again} of 120 robots were also in the match before`);
 });
 test('the computer answers with the robot that does best, and picks well more often than chance would', () => {
   const rnd = random(3), rollout = (smart) => { let wins = 0; const N = 600; for (let n = 0; n < N; n++) {
