@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot Shape Workshop</title>
-<meta name="claude:search" content="A browser game prototype for building low-poly combat robots and testing them with real physics. Start from a frame that drives, add ready-made weapons such as a lifter, hammer, spinning bar or saw, then stretch, tilt and drag wedges, plates, spikes and discs onto any surface. Fight a crash dummy or your own robots; parts dent, crack and tear off. Build your own arena with pits, floor flippers, spikes, flames and saws. Dark workshop look with grey robots, orange arrows and blue rings.">
+<meta name="claude:search" content="A browser game prototype for building low-poly combat robots and testing them with real physics. Start from a frame that drives, add ready-made weapons such as a lifter, hammer, spinning bar or saw, then stretch, tilt and drag wedges, plates, spikes and discs onto any surface. Fight a crash dummy or your own robots; parts dent, crack and tear off. Play a 3-round match against the computer with picks and counter-picks. Build your own arena with pits, floor flippers, spikes, flames and saws. Dark workshop look with grey robots, orange arrows and blue rings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -54,7 +54,7 @@ h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font
 <canvas id="c"></canvas><div id="loading">Setting up the workshop…</div>
 <div id="toast" role="status" hidden></div><div id="tip" hidden></div><div id="count" role="status" hidden><b id="countN"></b><span id="countT"></span></div><button id="back2" hidden>Bring the deleted robot back</button><button id="mBring" hidden>Bring the deleted arena back</button>
 <header class="top ui e">
-  <button id="robots">Robots</button><button id="arenas">Arenas</button><select id="pick" aria-label="Robot"></select><input id="name" type="text" maxlength="24" aria-label="Robot name" autocomplete="off"><button id="new">New</button><button id="copy" class="opt2">Copy</button><button id="share">Share</button><button id="del" class="opt">Delete</button><span class="sp"></span>
+  <button id="robots">Robots</button><button id="arenas">Arenas</button><button id="versus">Match</button><select id="pick" aria-label="Robot"></select><input id="name" type="text" maxlength="24" aria-label="Robot name" autocomplete="off"><button id="new">New</button><button id="copy" class="opt2">Copy</button><button id="share">Share</button><button id="del" class="opt">Delete</button><span class="sp"></span>
   <button id="undo">Undo</button><button id="redo" class="opt2">Redo</button><button id="sym" title="Put side parts on both sides (M)">Symmetry</button><div id="massBox"><span id="mass"></span><i><u id="massBar"></u></i></div><button id="test" class="primary">Test robot</button>
 </header>
 <aside id="left" class="side ui e" aria-label="Parts"></aside>
@@ -74,9 +74,9 @@ h2{font-size:15px;font-weight:700;margin:0}p{margin:0}.dim{color:var(--dim);font
   <label for="mCode">Arena code. Send it to someone, or keep it as a backup.</label><textarea id="mCode" readonly rows="4" spellcheck="false"></textarea><button id="mCopycode" class="primary">Copy the code</button>
   <label for="mPaste">Got a code? Paste it here.</label><textarea id="mPaste" rows="3" spellcheck="false" autocomplete="off"></textarea><p id="mMsg" class="pastemsg" role="alert"></p>
   <div class="f two"><button id="mAdd">Add to my arenas</button><button data-close="1">Close</button></div></section></div>
-<header class="top ui a"><button id="home" class="primary">Back to editor</button><button id="again">Restart</button><button id="swaprobot">Robots</button><button id="foe" title="Who you fight">vs Crash dummy</button><button id="mode">Target stands still</button><select id="ground" aria-label="Arena"></select><span class="sp"></span><button id="slow">Normal speed</button><button id="mute" class="opt2">Sound on</button></header>
+<header class="top ui a"><button id="leave" class="bout">Leave match</button><span id="clock" class="bout" role="timer"></span><button id="home" class="primary free">Back to editor</button><button id="again" class="free">Restart</button><button id="swaprobot" class="free">Robots</button><button id="foe" class="free" title="Who you fight">vs Crash dummy</button><button id="mode" class="free">Target stands still</button><select id="ground" class="free" aria-label="Arena"></select><span class="sp"></span><button id="slow" class="free">Normal speed</button><button id="mute" class="opt2">Sound on</button></header>
 <section id="score" class="ui a" aria-label="Score"><div><div class="row"><span id="meName"></span><span id="mePct"></span></div><div class="bar"><u id="meBar"></u></div></div><div class="foe"><div class="row"><span id="foeName"></span><span id="foePct"></span></div><div class="bar"><u id="foeBar"></u></div></div><dl id="stats"></dl></section>
-<section id="panel" class="ui a"><details id="tune" open><summary>Physics sliders</summary><div id="sliders"></div><button id="reset">Reset sliders</button></details></section>
+<section id="panel" class="ui a free"><details id="tune" open><summary>Physics sliders</summary><div id="sliders"></div><button id="reset">Reset sliders</button></details></section>
 <div id="keys" class="ui a"></div>
 <div id="pads" class="ui a"><div><span></span><button data-hold="KeyW" aria-label="Forward">▲</button><span></span><button data-hold="KeyA" aria-label="Left">◀</button><button data-hold="KeyS" aria-label="Back">▼</button><button data-hold="KeyD" aria-label="Right">▶</button></div><div class="r"><button data-hold="KeyF">Lift</button><button data-hold="fire">Weapon</button><button data-hold="KeyX">Roll</button></div></div>
 <script>/*BUNDLE*/</script>
