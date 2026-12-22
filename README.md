@@ -8,9 +8,11 @@ Browser game about building combat robots from stretchable parts and testing the
   - `sim.js`: physics, damage and breaking; runs without a screen
   - `editor.js`, `arena.js`, `voxels.js`, `main.js`, `index.html`: what you see
 - `shapes/`: the newest direction, robots from real shapes instead of cells; its own editor, physics and arena
+  - `roster.js`, `picker.js`: the ready-built robots and the screen for choosing one (`npm run fights -- --roster` fights them)
   - `parts.js`: every part, how parts sit on each other, symmetry, ready-made weapons, example robots, saving
   - `geom.js`, `check.js`: solid shapes and cutting them into chunks; warnings about a robot and which of its moving parts can hit the robot itself
   - A robot is out when its core (the frame) breaks, or after ten seconds without being able to drive. Core health: `coreHealth` in `materials.js`
+  - `livery.js`: each robot's colours and pattern (looks only). `view.js` bakes them, worn edges and bolts into one mesh per part
   - `sim.js`, `arena.js`, `dummy.js`: physics, damage, the test arena and the crash dummy
   - `editor.js`, `view.js`, `main.js`, `index.html`: what you see
   - `pilot.js`, `share.js`: drives a robot by itself; robots as a text code to share or back up
@@ -25,6 +27,7 @@ Browser game about building combat robots from stretchable parts and testing the
 - `npm run build:v0` builds the old version to `v0/dist/index.html`.
 - `npm test` runs the checks.
 - `npm run fights` lets the example robots of the shapes version fight each other and shows who wins. Add `-- --weapons` to compare every ready-made weapon on the same frame. Run both after adding or changing a part.
+- `npm run speed` measures one heavy fight against a budget for a mid-range phone. Add `-- --page` after a build to also count what there is to draw. Run it after changing the physics or the look.
 
 ## Tuning
 

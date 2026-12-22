@@ -1,18 +1,19 @@
 // The robot picker: every ready-built robot and your own, as cards. It only draws and reports what was chosen.
 import { roster, WAITING, KINDS } from './roster.js';
 import { massOf } from './parts.js';
+import { liveryOf } from './livery.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const CSS = `#picker{position:fixed;inset:0;z-index:7;background:#0e0f11e6;display:flex;justify-content:center;padding:10px}#picker[hidden]{display:none}
 #picker section{background:var(--p);border-radius:12px;width:min(900px,100%);display:flex;flex-direction:column;overflow:hidden}
 #picker header{display:flex;gap:8px;align-items:center;padding:10px 12px}#picker h1{font-size:22px;margin:0;flex:1}
-#picker .tabs{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;flex:none;scrollbar-width:none}#picker .tabs button{white-space:nowrap}
-#picker .cards{flex:1;overflow-y:auto;padding:0 12px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;align-content:start}
-#picker .card{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px 8px;text-align:center;line-height:1.2;position:relative}#picker .card img{width:100%;max-width:120px;aspect-ratio:1}#picker .card b{font-size:16px}#picker .card small{color:var(--dim);font-size:13px}
+#picker .tabs{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;flex:none;scrollbar-width:none}#picker .tabs button{white-space:nowrap;flex:none}
+#picker .cards{flex:1;overflow-y:auto;padding:0 12px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;align-content:start;grid-auto-rows:max-content}
+#picker .card{align-self:stretch;justify-content:flex-start;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px 8px;text-align:center;line-height:1.2;position:relative}#picker .card img{width:108px;height:108px}#picker .card b{font-size:16px}#picker .card small{color:var(--dim);font-size:13px}
 #picker .card em{position:absolute;top:5px;left:5px;font:700 11px/1 inherit;background:#8a55c8;color:#fff;border-radius:4px;padding:3px 5px}#picker .card:disabled{justify-content:center;min-height:120px}#picker .card:disabled i{font-size:30px;font-style:normal}
 #picker footer{border-top:1px solid var(--l);padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#picker footer[hidden]{display:none}#picker footer p{flex:1 1 220px;font-size:14px}#picker footer button{min-height:44px;flex:0 1 auto}`;
 
-// picture: (items, key) => image url. on: { drive(robot), copy(robot), open(index), foe(id) }
+// picture: (items, key, livery) => image url. on: { drive(robot), copy(robot), open(index), foe(id) }
 export function picker({ picture, mine, on }) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const el = document.createElement('div'); el.id = 'picker'; el.hidden = true;
@@ -21,8 +22,8 @@ export function picker({ picture, mine, on }) {
   const $ = (s) => el.querySelector(s), made = new Map(), build = (q) => { if (!made.has(q.id)) { const r = q.build(); made.set(q.id, { r, kg: massOf(r) }); } return made.get(q.id); };
   let mode = 'drive', tab = 'All', chosen = null, back = null;
   const card = (id, name, sub, img, badge = '') => `<button class="card${chosen === id ? ' on' : ''}" data-id="${esc(id)}">${badge}<img src="${img}" alt="" draggable="false"><b>${esc(name)}</b><small>${esc(sub)}</small></button>`;
-  const stockCard = (q) => { const { r, kg } = build(q); return card(q.id, q.name, `${q.kind}, ${kg.toFixed(0)} kg`, picture(r.items, `r:${q.id}`), q.silly ? '<em>SILLY</em>' : ''); };
-  const mineCard = (r) => card(r.id, r.name, `${massOf(r).toFixed(0)} kg`, picture(r.items, `m:${JSON.stringify(r.items)}`));
+  const stockCard = (q) => { const { r, kg } = build(q); return card(q.id, q.name, `${q.kind}, ${kg.toFixed(0)} kg`, picture(r.items, `r:${q.id}`, liveryOf(r)), q.silly ? '<em>SILLY</em>' : ''); };
+  const mineCard = (r) => card(r.id, r.name, `${massOf(r).toFixed(0)} kg`, picture(r.items, `m:${JSON.stringify([r.items, liveryOf(r)])}`, liveryOf(r)));
   function cards() {
     const kinds = KINDS.filter((k) => roster.some((q) => q.kind === k) || WAITING.some((w) => w[1] === k)), tabs = ['All', 'My robots', ...kinds];
     $('.tabs').innerHTML = tabs.map((t) => `<button data-tab="${t}" class="${t === tab ? 'on' : ''}">${t}</button>`).join('');

@@ -1,6 +1,7 @@
 // Lets robots fight each other without a screen and shows who wins, to catch a part that is far too strong or too weak.
 //   npm run fights                      the example robots against each other
 //   npm run fights -- --weapons         every ready-made weapon, each on the same plain frame
+//   npm run fights -- --roster          the ready-built robots of the picker
 //   npm run fights -- --only saw        only the fights of one of them
 //   npm run fights -- --fights 12 --time 90
 // The same command always gives the same fights. Ends with an error if a robot breaks the game or hurts itself.
@@ -12,6 +13,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Sim } from '../shapes/src/sim.js';
 import { pilot } from '../shapes/src/pilot.js';
 import { inspect } from '../shapes/src/check.js';
+import { roster } from '../shapes/src/roster.js';
 import { examples, frameRobot, weaponFor, attach, toDef, WEAPONS, TOP } from '../shapes/src/parts.js';
 
 export const plain = () => Object.entries(WEAPONS).map(([k, w]) => { const r = frameRobot('low', w.name), at = { s: 0, f: TOP, u: w.spot?.[0] ?? 0, v: w.spot?.[1] ?? 0 }; attach(r, weaponFor(r, k, at), r.items[0].id, at); return r; });
@@ -32,7 +34,7 @@ export function alone(r, time = 4) {
 
 const file = fileURLToPath(import.meta.url);
 if (process.argv[1] === file) {
-  const { values: o } = parseArgs({ options: { weapons: { type: 'boolean' }, only: { type: 'string' }, fights: { type: 'string', default: '8' }, time: { type: 'string', default: '60' } } }), list = o.weapons ? plain() : examples();
+  const { values: o } = parseArgs({ options: { weapons: { type: 'boolean' }, roster: { type: 'boolean' }, only: { type: 'string' }, fights: { type: 'string', default: '8' }, time: { type: 'string', default: '60' } } }), list = o.roster ? roster.map((q) => q.build()) : o.weapons ? plain() : examples();
   if (process.send) { await RAPIER.init(); process.on('message', ([a, b, n]) => { let r; try { r = b === null ? alone(list[a]) : fight(list[a], list[b], n, +o.time); } catch (e) { r = { error: String(e) }; } process.send({ a, b, n, ...r }); }); process.send('ready'); }
   else {
     const jobs = [], done = [], picked = (r) => !o.only || r.name.toLowerCase().includes(o.only.toLowerCase());
