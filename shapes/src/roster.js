@@ -109,7 +109,7 @@ const shovelShogun = (id, name) => {
   const r = start(id, name, { w: 1, l: 1.1, h: 0.18, front: 0.2, back: 0.05 }, { r: 0.16, w: 0.13 }), f = r.items[0];
   const h = add(r, f, part('hinge', { w: 0.36, h: 0.06 }), top(r, 0, -0.34));
   const a = add(r, h, part('arm', { l: 0.98, w: 0.3, h: 0.07, end: 0.8 }, { tilt: -5 }));
-  add(r, a, part('wedge', { w: 1, l: 0.6, h: 0.2 }), { s: 0, f: 3 });
+  add(r, a, part('wedge', { w: 0.8, l: 0.5, h: 0.2 }), { s: 0, f: 3 });
   add(r, a, part('spike', { h: 0.2, r: 0.04 }, { paint: YELLOW }), { s: 0, f: 4, u: 0, v: -0.1 });
   add(r, f, part('block', { w: 0.14, l: 0.7, h: 0.06, top: 0.7 }), { s: 0, f: TOP, u: 0.8, v: 0 }, { mirror: true });
   add(r, f, part('plate', { w: 0.9, l: 0.16, h: 0.03 }, { tilt: 60 }), { s: 0, f: TAIL_SLOPE, u: 0, v: 0 });
@@ -183,7 +183,7 @@ const popToad = (id, name) => {
 const lavaLid = (id, name) => {
   const r = start(id, name, { w: 1, l: 1.2, h: 0.22, front: 0.25, back: 0.1 }, { r: 0.15, w: 0.13 }), f = r.items[0];
   const [h, lid, nose] = mechanism(r, 'flipper', -0.1);
-  h.p.w = 0.7; lid.p.w = 0.8; nose.p.w = 1;
+  h.p.w = 0.7; lid.p.w = 0.7; nose.p.w = 0.75;
   add(r, f, part('block', { w: 0.1, l: 0.8, h: 0.12, top: 0.6 }, { paint: DARK }), top(r, 0.45, -0.07), { mirror: true });
   return r;
 };
