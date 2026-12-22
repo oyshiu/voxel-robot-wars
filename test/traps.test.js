@@ -32,6 +32,10 @@ test('a stronger floor flipper throws higher', () => { const high = [0.7, 1.3].m
 for (const type of ['spikes', 'flames', 'saw']) test(`${TRAPS[type].name} hurt a robot on top, but not much at once`, () => {
   const { s, R, t } = on(type); run(s, 4); assert.ok(R.health < 0.98 && R.health > 0.6, `${R.health}`); assert.ok(!R.dead); if (t.body) assert.ok(Number.isFinite(mid(R).y)); if (type === 'spikes') assert.ok(t.a >= 0);
 });
+test('a piece that a trap breaks off can hit something in the same step', () => {
+  const s = new Sim(RAPIER, {}, 1, newArena('t', [])), R = s.addRobot(plain(), { x: 0, y: 0.01, z: 0 }); run(s, 0.5); s.shed(R.main, [{ ...R.core, core: false }], { x: 0, y: 0, z: 0 });
+  const n = [...s.pieces].at(-1), v = n.velAt(n.body.worldCom()); assert.ok([v.x, v.y, v.z].every(Number.isFinite));
+});
 test('traps on a timer keep going, and a button sets off what waits for it', () => {
   const s = new Sim(RAPIER, {}, 1, newArena('t', [makeTrap('saw', { x: 4, when: 'time', every: 5 }), makeTrap('spikes', { x: -4, when: 'button' }), makeTrap('pit', { x: -4, z: 5, when: 'button' }), makeTrap('button')])), up = []; run(s, 11, () => { for (const e of s.takeFx()) if (e.state === 'up') up.push(e.kind); });
   assert.equal(up.filter((k) => k === 'saw').length, 2); assert.ok(!up.includes('spikes') && !up.includes('pit')); s.addRobot(plain(), { x: 0, y: 0.01, z: 0 }); run(s, 1.5, () => { for (const e of s.takeFx()) if (e.state === 'up') up.push(e.kind); }); assert.ok(up.includes('button') && up.includes('spikes') && up.includes('pit'));
