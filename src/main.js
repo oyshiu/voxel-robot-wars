@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { S, GRID, MATERIALS, MAT_KEYS, PAINTS, DEVICES, MASS_LIMIT, DIRS, problems, serialize, deserialize, emptyRobot, newId, examples, dummyRobot, isMover, isWheel, massOf, basis, defaultFwd } from './model.js';
+import { S, GRID, key, MATERIALS, MAT_KEYS, PAINTS, DEVICES, MASS_LIMIT, problems, newId, isMover, isWheel, massOf } from './model.js';
+import { PARTS, FRAMES, isDev, nameOf, partCells, serialize, deserialize, examples, dummyRobot, frameRobot } from './parts.js';
 import { TUNE } from './sim.js';
 import { Editor } from './editor.js';
 import { Arena } from './arena.js';
@@ -12,14 +13,21 @@ let mode = 'loading';
 
 // ---------- storage ----------
 const STORE = 'vrw2';
-let robots = [], current = 0, target = 'dummy';
+let lib = [], robots = [], current = 0, target = 'dummy';
+// the first version's examples were drawn cell by cell: swap untouched ones for the new ones, keep edited ones
+const OLD = { 'ex-cyclone': 716, 'ex-sawtooth': 661, 'ex-woodpecker': 670, 'ex-shovel': 596 };
+function upgrade(list) {
+  if (!list.some((r) => r?.v === 2)) return list;
+  const mine = list.filter((r) => r && !(r.v === 2 && OLD[r.id] === r.cells?.length)).map((r) => (OLD[r.id] ? { ...r, id: newId(), name: `${r.name} (old)` } : r));
+  return [...examples().map(serialize), ...mine];
+}
 function load() {
-  try { const o = JSON.parse(localStorage.getItem(STORE)); robots = (o?.robots || []).map(deserialize).filter(Boolean); current = o?.current || 0; target = o?.target || 'dummy'; } catch { /* storage may be blocked */ }
+  try { const o = JSON.parse(localStorage.getItem(STORE)); robots = upgrade(o?.robots || []).map(deserialize).filter(Boolean); current = o?.current || 0; target = o?.target || 'dummy'; lib = (Array.isArray(o?.lib) ? o.lib : []).filter((q) => q && Array.isArray(q.cells) && Array.isArray(q.s)); } catch { /* storage may be blocked */ }
   if (!robots.length) robots = examples();
   current = Math.min(current, robots.length - 1);
 }
 let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); };
-function saveNow() { try { localStorage.setItem(STORE, JSON.stringify({ robots: robots.map(serialize), current, target })); } catch { /* storage may be blocked */ } }
+function saveNow() { try { localStorage.setItem(STORE, JSON.stringify({ robots: robots.map(serialize), current, target, lib })); } catch { /* storage may be blocked */ } }
 addEventListener('pagehide', saveNow);
 
 // ---------- renderer ----------
@@ -64,75 +72,79 @@ let toastT; const toast = (t) => { $('toast').textContent = t; $('toast').hidden
 ed.say = toast;
 const keyName = (c) => ({ Space: 'Space', ShiftLeft: 'Shift', ControlLeft: 'Ctrl' })[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 const RESERVED = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyT', 'KeyX', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
-const TOOLS = [['draw', 'Draw', '1'], ['erase', 'Erase', '2'], ['paint', 'Repaint', '3'], ['select', 'Select', '4']];
-
-function buildPanels(thumbs) {
-  $('tools').innerHTML = TOOLS.map(([t, n, k]) => `<button data-tool="${t}">${n}<kbd>${k}</kbd></button>`).join('');
-  const top = Math.max(...MAT_KEYS.map((k) => MATERIALS[k].mass)), tt = Math.max(...MAT_KEYS.map((k) => MATERIALS[k].tough));
-  $('mats').innerHTML = MAT_KEYS.map((k) => { const m = MATERIALS[k], bar = (n, v) => `<span>${n}</span><i><u style="width:${Math.round(v * 100)}%"></u></i>`; return `<button data-mat="${k}" title="${m.note}"><b><em style="background:#${m.color.toString(16)}"></em>${m.name}</b><small>${bar('Weight', m.mass / top)}${bar('Strength', m.tough / tt)}</small></button>`; }).join('');
-  $('paints').innerHTML = PAINTS.map((p, i) => `<button data-paint="${i}" aria-label="${i ? 'Paint colour ' + i : 'Bare material'}" title="${i ? 'Paint' : 'Bare material'}" style="background:${p === null ? 'linear-gradient(135deg,#d9dce0 45%,#5b626d 55%)' : '#' + p.toString(16).padStart(6, '0')}"></button>`).join('');
-  $('devs').innerHTML = Object.entries(DEVICES).map(([k, d]) => `<button data-dev="${k}" title="${d.note}"><img src="${thumbs[k]}" alt=""><span>${k === 'core' ? 'Move core' : d.name.replace('Rotary motor', 'Motor')}</span><small>${d.mass} kg</small></button>`).join('');
+const TOOLS = [['draw', 'Draw', '1'], ['erase', 'Erase', '2'], ['paint', 'Repaint', '3']];
+const swatches = (cur) => PAINTS.map((p, i) => `<button data-paint="${i}" class="${i === cur ? 'on' : ''}" aria-pressed="${i === cur}" aria-label="${i ? 'Paint colour ' + i : 'Bare material'}" style="background:${p === null ? 'linear-gradient(135deg,#d9dce0 45%,#5b626d 55%)' : '#' + p.toString(16).padStart(6, '0')}"></button>`).join('');
+const materials = (cur) => { const top = Math.max(...MAT_KEYS.map((k) => MATERIALS[k].mass)), tt = Math.max(...MAT_KEYS.map((k) => MATERIALS[k].tough)); return MAT_KEYS.map((k) => { const m = MATERIALS[k], bar = (n, v) => `<span>${n}</span><i><u style="width:${Math.round(v * 100)}%"></u></i>`; return `<button data-mat="${k}" class="${k === cur ? 'on' : ''}" aria-pressed="${k === cur}" title="${m.note}"><b><em style="background:#${m.color.toString(16)}"></em>${m.name}</b><small>${bar('Weight', m.mass / top)}${bar('Strength', m.tough / tt)}</small></button>`; }).join(''); };
+const card = (k, name, note, img, x = '') => `<button data-kind="${k}" title="${esc(note)}"><img src="${img}" alt="" draggable="false"><span>${esc(name)}</span>${x}</button>`;
+let pics = {};
+function palette() {
+  const dev = (k) => card(k, DEVICES[k].name.replace('Rotary motor', 'Motor'), DEVICES[k].note, pics[k]), part = (c) => Object.entries(PARTS).filter(([, p]) => p.cat === c).map(([k, p]) => card(k, p.name, p.note, pics[k])).join('');
+  $('kinds').innerHTML = `<h2>Moving parts</h2><div class="grid">${['motor', 'hinge', 'wheelM'].map(dev).join('')}</div><h2>Weapon pieces</h2><div class="grid">${part('weapon')}</div><h2>Armour</h2><div class="grid">${part('armour')}</div><h2>My parts</h2>` + (lib.length ? `<div class="grid">${lib.map((l, i) => `<div class="mine">${card('lib:' + i, l.name, 'Your own part', (l.pic ||= picture([{ type: 'custom', x: 0, y: 0, z: 0, dir: 2, fwd: 4, g: 0, s: l.s, cells: l.cells, p: 0 }])))}<button class="x" data-forget="${i}" aria-label="Delete ${esc(l.name)}">×</button></div>`).join('')}</div>` : '<p class="dim">Select a part, press Customise, and save it to reuse it here.</p>');
 }
-const setTool = (t) => { ed.tool = t; ed.drag = null; ed.hover(null); marks(); };
 function marks() {
-  const on = (sel, f) => document.querySelectorAll(sel).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
-  on('[data-tool]', (d) => d.tool === ed.tool); on('[data-shape]', (d) => d.shape === ed.shape); on('[data-mat]', (d) => d.mat === ed.mat); on('[data-paint]', (d) => +d.paint === ed.paint); on('[data-dev]', (d) => ed.tool === 'place' && d.dev === ed.placing);
-  $('mirror').classList.toggle('on', ed.mirror); $('mirror').setAttribute('aria-pressed', ed.mirror); mirrorPlane.visible = ed.mirror;
-  $('thick').textContent = ed.thick; $('cutV').textContent = ed.cut === GRID.y ? 'Full height' : `Layers 1 to ${ed.cut}`; $('shapeRow').hidden = ed.tool === 'place' || ed.tool === 'select';
-  $('hint').textContent = { draw: ed.shape === 'box' ? 'Drag across a surface to fill a rectangle.' : 'Drag across a surface to draw freehand.', erase: 'Drag over cells to cut them away. Click a part to remove it.', paint: 'Drag over cells to give them the material and colour picked below.', select: 'Click a motor, hinge or wheel to change its settings.', place: ed.placing === 'hinge' ? 'Click a surface to mount it. R turns the swing direction.' : ed.placing === 'core' ? 'Click a surface to move the core there.' : 'Click a surface to mount it.' }[ed.tool];
+  const on = (sel, f) => document.querySelectorAll(sel).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }), cu = ed.mode === 'custom';
+  $('kinds').hidden = cu; $('cells').hidden = !cu;
+  on('#kinds [data-kind]', (d) => d.kind === placingKey); on('[data-tool]', (d) => d.tool === ed.tool); on('[data-shape]', (d) => d.shape === ed.shape);
+  $('mirror').classList.toggle('on', ed.mirror); $('mirror').setAttribute('aria-pressed', ed.mirror); mirrorPlane.visible = ed.mirror; $('thick').textContent = ed.thick;
+  if (cu) { $('cMats').innerHTML = materials(ed.mat); $('cPaints').innerHTML = swatches(ed.paint); }
+  const o = ed.selected; $('hint').textContent = cu ? { draw: 'Drag on the part to add cells.', erase: 'Drag on the part to cut cells away.', paint: 'Drag on the part to change material and colour.' }[ed.tool] : ed.placing ? 'Click where it should go. R turns it, Esc cancels.' : !o ? 'Pick a part on the left, or click your robot to change it.' : isDev(o) || o.type === 'custom' ? 'Drag it to move it.' : o.type === 'hull' ? 'Pull the orange arrows to resize the frame.' : 'Pull the orange arrows to stretch it. Drag it to move it.';
 }
-let listed = '';
+let placingKey = null, listed = '';
+function choose(k) { placingKey = k; if (k.startsWith('lib:')) ed.pick('custom', lib[+k.slice(4)]); else ed.pick(k); }
+const weaponBox = (q, d) => `<div class="load"><div><b>${q.mass.toFixed(1)} kg</b><span>on the plate</span></div>` + (d.type === 'motor' ? `<div><b>${(q.energy / 1000).toFixed(1)} kJ</b><span>hit energy</span></div><div><b>${q.spin.toFixed(1)} s</b><span>to spin up</span></div><div><b>${q.tip.toFixed(0)} m/s</b><span>tip speed</span></div></div>${q.off > 0.35 ? `<p class="warn">Off balance by ${q.off.toFixed(1)} cells, so it will shake the robot.</p>` : ''}` : '</div>');
 function panels() {
-  const r = ed.robot; if (!r) return;
+  const r = ed.robot; if (!r) return; if (!ed.placing) placingKey = null;
   const opts = robots.map((q, i) => `<option value="${i}">${esc(q.name)}</option>`).join(''); if (opts !== listed) { $('pick').innerHTML = opts; listed = opts; } $('pick').value = current;
   if (document.activeElement !== $('name')) $('name').value = r.name;
-  const m = massOf(r); $('mass').textContent = `${m.toFixed(1)} / ${MASS_LIMIT} kg`; $('massBar').style.width = Math.min(100, (m / MASS_LIMIT) * 100) + '%'; $('massBox').classList.toggle('over', m > MASS_LIMIT);
+  const m = massOf(r); $('mass').textContent = `${m.toFixed(0)} / ${MASS_LIMIT} kg`; $('massBar').style.width = Math.min(100, (m / MASS_LIMIT) * 100) + '%'; $('massBox').classList.toggle('over', m > MASS_LIMIT);
   $('undo').disabled = !ed.undoStack.length; $('redo').disabled = !ed.redoStack.length;
-  const side = ed.balance[0] - GRID.x / 2, ws = r.devs.filter((d) => isWheel(d) && d.g === 0 && d.dir < 2), wz = ws.map((d) => d.z + DEVICES[d.type].size / 2), lo = Math.min(...wz), hi = Math.max(...wz), z = ed.balance[2];
-  const tip = !ws.length ? '' : z > hi ? 'Nose-heavy: it will tip forward.' : z < lo ? 'Tail-heavy: it will tip back.' : Math.abs(side) > 1.5 ? 'Heavier on one side.' : 'Well balanced on its wheels.';
-  $('stats').innerHTML = `<div><b>${r.cells.size}</b><span>cells</span></div><div><b>${r.devs.length}</b><span>parts</span></div><p>${tip} <span>The yellow marker shows the centre of mass.</span></p>`;
-  $('issues').innerHTML = problems(r).map((p) => `<li>${esc(p)}</li>`).join('');
-  const d = ed.selected; $('device').hidden = !d;
-  if (d) {
-    const D = DEVICES[d.type], M = isMover(d), motor = d.type === 'motor'; let h = `<h2>${D.name}</h2>`;
-    if (M) {
-      const q = ed.loadStats(d), md = d.mode ?? (motor ? 'toggle' : 'hold');
-      h += `<div class="f"><span>Key</span><button id="dKey">${keyName(d.key || (motor ? 'Space' : 'KeyF'))}</button></div><div class="f"><span>Works</span><div class="seg"><button data-mode="hold" class="${md === 'hold' ? 'on' : ''}">While held</button><button data-mode="toggle" class="${md === 'toggle' ? 'on' : ''}">On / off</button></div></div>`;
-      h += `<label class="f"><span>Speed</span><input id="dSpeed" type="range" min="20" max="100" step="5" value="${d.speed ?? 100}"><output>${d.speed ?? 100}%</output></label>`;
-      h += motor ? '<div class="f"><span>Direction</span><button id="dRev">Reverse spin</button></div>' : `<label class="f"><span>Swing</span><input id="dAngle" type="range" min="-150" max="150" step="5" value="${d.angle ?? 100}"><output>${d.angle ?? 100}°</output></label><div class="f"><span>Swings to</span><button id="dTurn">Next side</button></div>`;
-      if (q.mass) h += `<div class="load"><div><b>${q.mass.toFixed(1)} kg</b><span>on the plate</span></div>` + (motor ? `<div><b>${(q.energy / 1000).toFixed(1)} kJ</b><span>stored at full speed</span></div><div><b>${q.spin.toFixed(1)} s</b><span>to spin up</span></div><div><b>${q.tip.toFixed(0)} m/s</b><span>tip speed</span></div></div>${q.off > 0.35 ? `<p class="warn">Off balance by ${q.off.toFixed(1)} cells, so it will shake the robot.</p>` : ''}` : '</div>');
-      h += '<button id="dPlay">Preview movement</button>';
-    } else h += `<p>${D.note}</p>`;
-    h += `<div class="f"><span>Move</span><div class="seg nud">${[[1, '←', 'Left'], [0, '→', 'Right'], [4, '↑', 'Forward'], [5, '↓', 'Back'], [2, '⤒', 'Up'], [3, '⤓', 'Down']].map(([n, s, t]) => `<button data-nudge="${n}" title="${t}" aria-label="Move ${t.toLowerCase()}">${s}</button>`).join('')}</div></div>`;
-    if (d.type !== 'core') h += '<button id="dDel">Remove part and its cells</button>';
-    $('device').innerHTML = h;
-  }
+  const o = ed.selected, ws = r.devs.filter((d) => isWheel(d) && d.g === 0 && d.dir < 2), wz = ws.map((d) => d.z + DEVICES[d.type].size / 2), z = ed.balance[2];
+  const tip = !ws.length ? '' : z > Math.max(...wz) ? 'Nose-heavy: it will tip forward. Shorten the weapon or add weight at the back.' : z < Math.min(...wz) ? 'Tail-heavy: it will tip back.' : Math.abs(ed.balance[0] - GRID.x / 2) > 1.5 ? 'Heavier on one side.' : 'Well balanced on its wheels.';
+  $('stats').hidden = !!o; $('stats').innerHTML = `<h2>${esc(r.name)}</h2><p>${tip} <span>The blue marker is the centre of mass.</span></p>`;
+  if (!ed.drag) $('issues').innerHTML = problems(r).map((p) => `<li>${esc(p)}</li>`).join('');
+  $('device').hidden = !o; if (o) $('device').innerHTML = detail(o);
   marks(); save();
 }
+function detail(o) {
+  const cu = ed.mode === 'custom', d = isMover(o) ? o : ed.moverOf(o), q = d && ed.loadStats(d); let h = `<h2>${esc(nameOf(o))}</h2>`;
+  if (cu) return h + `<p>Only this part changes. ${ed.mirror ? 'Its copies change with it.' : ''}</p>${o.type === 'custom' ? `<label class="f"><span>Name</span><input id="pName" type="text" maxlength="18" value="${esc(nameOf(o))}" autocomplete="off"></label><button id="pSave">Save to My parts</button>` : ''}<button id="pDone" class="primary">Done</button>`;
+  if (isMover(o)) {
+    const motor = o.type === 'motor', md = o.mode ?? (motor ? 'toggle' : 'hold');
+    h += `<div class="f"><span>Key</span><button id="dKey">${keyName(o.key || (motor ? 'Space' : 'KeyF'))}</button></div><div class="f"><span>Works</span><div class="seg"><button data-mode="hold" class="${md === 'hold' ? 'on' : ''}">Held</button><button data-mode="toggle" class="${md === 'toggle' ? 'on' : ''}">On / off</button></div></div><label class="f"><span>Speed</span><input id="dSpeed" type="range" min="20" max="100" step="5" value="${o.speed ?? 100}"><output>${o.speed ?? 100}%</output></label>`;
+    if (!motor) h += `<label class="f"><span>Swing</span><input id="dAngle" type="range" min="-150" max="150" step="5" value="${o.angle ?? 100}"><output>${o.angle ?? 100}°</output></label>`;
+  } else if (isWheel(o)) h += `<div class="f"><span>Size</span><div class="seg">${[['wheelS', 'Small'], ['wheelM', 'Medium'], ['wheelL', 'Large']].map(([k, n]) => `<button data-wheel="${k}" class="${o.type === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  else if (!isDev(o)) h += `<p>${ed.sizeText(o)} cells, ${ed.weightOf(o).toFixed(1)} kg</p><div class="mats">${materials(o.m)}</div><div class="paints">${swatches(o.p)}</div>`;
+  else h += `<p>${DEVICES[o.type].note}</p>`;
+  if (q?.mass) h += (d === o ? '' : `<h2>Weapon on this ${d.type}</h2>`) + weaponBox(q, d);
+  const b = []; if (d) b.push('<button id="dPlay">Preview</button>'); if (o.type === 'motor') b.push('<button id="dRev">Reverse</button>'); if (o.type !== 'hull' && o.type !== 'core' && !isWheel(o)) b.push('<button id="dTurn">Turn</button>'); if (!isDev(o)) b.push('<button id="dCustom">Customise</button>'); if (o.type !== 'core' && o.type !== 'hull') b.push('<button id="dDel">Remove</button>');
+  return h + `<div class="acts">${b.join('')}</div>`;
+}
 function openRobot(i) { current = i; ed.load(robots[i]); }
-function add(r) { robots.push(r); openRobot(robots.length - 1); }
+function addRobot(r) { robots.push(r); openRobot(robots.length - 1); }
 
+$('left').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-kind]'); if (b) { choose(b.dataset.kind); ptr.carry = true; } });
 $('left').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
-  if (D.tool) setTool(D.tool); else if (D.shape) ed.shape = D.shape; else if (D.mat) { ed.mat = D.mat; if (ed.tool !== 'paint') setTool('draw'); } else if (D.paint) { ed.paint = +D.paint; if (ed.tool !== 'paint') setTool('draw'); } else if (D.dev) { ed.placing = D.dev; ed.sel = null; ed.refresh(); setTool('place'); } else if (D.thick) ed.thick = Math.max(1, Math.min(8, ed.thick + +D.thick));
+  if (D.kind) { if (!ed.placing) choose(D.kind); } else if (D.forget) { lib.splice(+D.forget, 1); palette(); save(); } else if (D.tool) ed.tool = D.tool; else if (D.shape) ed.shape = D.shape; else if (D.mat) ed.mat = D.mat; else if (D.paint) ed.paint = +D.paint; else if (D.thick) ed.thick = Math.max(1, Math.min(8, ed.thick + +D.thick));
   marks();
 });
 $('device').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; const D = b.dataset, d = ed.selected;
-  if (D.mode) ed.tweak({ mode: D.mode }); else if (D.nudge) ed.nudge(+D.nudge); else if (b.id === 'dRev') ed.tweak({ rev: !d.rev }); else if (b.id === 'dDel') ed.remove(d.id); else if (b.id === 'dPlay') ed.play();
-  else if (b.id === 'dTurn') { const o = [4, 0, 5, 1, 2, 3].filter((x) => x >> 1 !== d.dir >> 1); ed.tweak({ fwd: o[(o.indexOf(d.fwd ?? defaultFwd(d.dir)) + 1) % o.length] }); } else if (b.id === 'dKey') { b.textContent = 'Press a key…'; capture = true; }
+  const b = e.target.closest('button'); if (!b) return; const D = b.dataset, o = ed.selected;
+  if (D.mode) ed.tweak({ mode: D.mode }); else if (D.mat) ed.tweak({ m: D.mat }); else if (D.paint) ed.tweak({ p: +D.paint }); else if (D.wheel) ed.wheel(D.wheel);
+  else if (b.id === 'dRev') ed.tweak({ rev: !o.rev }); else if (b.id === 'dDel') ed.drop(); else if (b.id === 'dPlay') ed.play(); else if (b.id === 'dTurn') ed.spin(); else if (b.id === 'dCustom') ed.customise(); else if (b.id === 'pDone') ed.finish();
+  else if (b.id === 'pSave') { const q = ed.saved(); if (q) { lib.push({ name: o.name || 'My part', ...q }); palette(); save(); ed.finish(); toast(`Saved. You will find it under My parts.`); } } else if (b.id === 'dKey') { b.textContent = 'Press a key…'; capture = true; }
 });
-$('device').addEventListener('input', (e) => { e.target.nextElementSibling.textContent = e.target.value + (e.target.id === 'dSpeed' ? '%' : '°'); });
-$('device').addEventListener('change', (e) => ed.tweak(e.target.id === 'dSpeed' ? { speed: +e.target.value } : { angle: +e.target.value }));
+$('device').addEventListener('input', (e) => { if (e.target.type === 'range') e.target.nextElementSibling.textContent = e.target.value + (e.target.id === 'dSpeed' ? '%' : '°'); });
+$('device').addEventListener('change', (e) => ed.tweak(e.target.id === 'pName' ? { name: e.target.value.trim() || 'My part' } : e.target.id === 'dSpeed' ? { speed: +e.target.value } : { angle: +e.target.value }));
 let capture = false;
 $('pick').onchange = (e) => openRobot(+e.target.value);
 $('name').oninput = (e) => { ed.robot.name = e.target.value.slice(0, 24) || 'Unnamed'; panels(); };
-$('new').onclick = () => { add(emptyRobot()); setTool('draw'); toast('Start by dragging on a side of the core.'); };
-$('copy').onclick = () => { const r = deserialize(serialize(ed.robot)); r.id = newId(); r.name = `${r.name} copy`.slice(0, 24); add(r); };
+$('new').onclick = () => { $('start').hidden = false; $('start').querySelector('button').focus(); };
+$('start').onclick = (e) => { const b = e.target.closest('button'); if (b?.dataset.frame) { addRobot(frameRobot(b.dataset.frame, FRAMES[b.dataset.frame].name)); ed.select(2); toast('It already drives. Pull the arrows to resize it, then add a motor.'); } if (b || e.target === $('start')) $('start').hidden = true; };
+$('copy').onclick = () => { const r = deserialize(JSON.parse(JSON.stringify(serialize(ed.robot)))); r.id = newId(); r.name = `${r.name} copy`.slice(0, 24); addRobot(r); };
 let sure = 0; $('del').onclick = () => { if (Date.now() - sure > 3000) { sure = Date.now(); toast('Click Delete again to remove this robot for good.'); return; } sure = 0; robots.splice(current, 1); if (!robots.length) robots = examples(); openRobot(Math.max(0, current - 1)); };
 $('ex').onclick = () => { for (const r of examples()) { r.id = newId(); robots.push(r); } openRobot(robots.length - 4); toast('Added fresh copies of the four example robots.'); };
-$('undo').onclick = () => ed.undo(); $('redo').onclick = () => ed.redo(); $('mirror').onclick = () => { ed.mirror = !ed.mirror; marks(); };
-$('cut').oninput = (e) => { ed.cut = +e.target.value; ed.refresh(); };
+$('undo').onclick = () => ed.undo(); $('redo').onclick = () => ed.redo(); $('mirror').onclick = () => { ed.mirror = !ed.mirror; panels(); };
 $('views').onclick = (e) => { const v = e.target.dataset.view; if (!v) return; [orbit.yaw, orbit.pitch] = { front: [0, 0.05], side: [Math.PI / 2, 0.05], top: [Math.PI, 1.55], angle: [0.65, 0.5] }[v]; };
 $('test').onclick = () => toArena();
 
@@ -144,19 +156,21 @@ canvas.addEventListener('pointerdown', (e) => {
   document.activeElement?.blur?.(); wake(); ndc(e); try { canvas.setPointerCapture(e.pointerId); } catch { /* not all pointers can be captured */ }
   ptr.drag = { x: e.clientX, y: e.clientY, pan: e.button === 1 || (e.button === 2 && e.shiftKey), orbit: true };
   if (mode === 'editor' && e.button === 0) {
-    ed.setRay(ptr.x, ptr.y); const h = ed.hit();
-    if (h) { ptr.drag.orbit = false; if (ed.tool === 'select') ed.select(h.u.type ? h.u.id : h.u.g || null); else if (ed.tool === 'place') { ed.place(h); setTool('select'); } else ed.start(h); }
+    ed.setRay(ptr.x, ptr.y); ptr.drag.orbit = !ed.down(ed.hit());
   }
 });
 canvas.addEventListener('pointermove', (e) => {
   ndc(e); ptr.in = true; const d = ptr.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
-  if (!d.orbit) { if (ed.drag) { ed.setRay(ptr.x, ptr.y); ed.move(); } return; }
+  if (!d.orbit) { if (ed.drag || ed.stroke) { ed.setRay(ptr.x, ptr.y); ed.dragTo(); } return; }
   if (mode === 'arena') { arena.yaw -= dx * 0.006; arena.pitch = Math.max(0.05, Math.min(1.45, arena.pitch + dy * 0.005)); return; }
   if (d.pan) { const r = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0), u = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1); orbit.target.addScaledVector(r, -dx * 0.004).addScaledVector(u, dy * 0.004).clampLength(0, 2.5); return; }
   orbit.yaw -= dx * 0.008; orbit.pitch = Math.max(-0.7, Math.min(1.55, orbit.pitch + dy * 0.007));
 });
-const up = () => { if (ed.drag) ed.finish(); ptr.drag = null; };
-canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', () => { ed.drag = null; ptr.drag = null; }); canvas.addEventListener('pointerleave', () => { ptr.in = false; });
+const up = () => { if (ed.drag || ed.stroke) ed.up(); ptr.drag = null; };
+// parts can also be dragged straight from the list onto the robot
+addEventListener('pointermove', (e) => { if (ptr.carry) { ndc(e); ptr.in = document.elementFromPoint(e.clientX, e.clientY) === canvas; } });
+addEventListener('pointerup', (e) => { if (!ptr.carry) return; ptr.carry = false; if (mode === 'editor' && ed.placing && document.elementFromPoint(e.clientX, e.clientY) === canvas) { ndc(e); ed.setRay(ptr.x, ptr.y); const h = ed.hit(); if (h) ed.place(h); } });
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', () => { ed.cancel(); ptr.drag = null; }); canvas.addEventListener('pointerleave', () => { ptr.in = false; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); const f = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002); if (mode === 'arena') arena.dist = Math.max(2.2, Math.min(14, arena.dist * f)); else orbit.dist = Math.max(1.6, Math.min(10, orbit.dist * f)); }, { passive: false });
 
 // ---------- keys ----------
@@ -174,12 +188,17 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const n = { ArrowLeft: 1, ArrowRight: 0, ArrowUp: 4, ArrowDown: 5, PageUp: 2, PageDown: 3 }[e.code];
-  if (n !== undefined && ed.selected && e.target.type !== 'range') { e.preventDefault(); ed.nudge(n); return; }
-  const t = TOOLS.find((q) => e.code === `Digit${q[2]}`); if (t) setTool(t[0]);
-  if (e.code === 'KeyM') { ed.mirror = !ed.mirror; marks(); } if (e.code === 'KeyB') { ed.shape = ed.shape === 'box' ? 'pencil' : 'box'; marks(); }
-  if (e.code === 'BracketLeft' || e.code === 'Minus') { ed.thick = Math.max(1, ed.thick - 1); marks(); } if (e.code === 'BracketRight' || e.code === 'Equal') { ed.thick = Math.min(8, ed.thick + 1); marks(); }
-  if (e.code === 'KeyR' && ed.tool === 'place') { const o = [4, 0, 5, 1, 2, 3], c = ed.plan0?.list[0]; if (c) { const q = o.filter((x) => x >> 1 !== c.dir >> 1); ed.fwd = q[(q.indexOf(c.fwd ?? defaultFwd(c.dir)) + 1) % q.length]; } }
-  if ((e.code === 'Delete' || e.code === 'Backspace') && ed.selected) ed.remove(ed.sel); if (e.code === 'Escape') { ed.drag = null; ed.select(null); setTool('select'); } if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') toArena();
+  if (n !== undefined && ed.selected && ed.mode === 'build' && e.target.type !== 'range') { e.preventDefault(); ed.step(n); return; }
+  if (e.code === 'KeyM') { ed.mirror = !ed.mirror; panels(); }
+  if (ed.mode === 'custom') {
+    const t = TOOLS.find((q) => e.code === `Digit${q[2]}`); if (t) ed.tool = t[0]; if (e.code === 'KeyB') ed.shape = ed.shape === 'box' ? 'pencil' : 'box';
+    if (e.code === 'BracketLeft' || e.code === 'Minus') ed.thick = Math.max(1, ed.thick - 1); if (e.code === 'BracketRight' || e.code === 'Equal') ed.thick = Math.min(8, ed.thick + 1);
+    if (e.code === 'Escape') { if (ed.stroke) ed.cancel(); else ed.finish(); } marks(); return;
+  }
+  if (e.code === 'KeyR') { if (ed.placing) { ed.setRay(ptr.x, ptr.y); ed.turnGhost(ed.hit()); } else ed.spin(); }
+  if (e.code === 'Delete' || e.code === 'Backspace') ed.drop();
+  if (e.code === 'Escape') { if (!$('start').hidden) $('start').hidden = true; else if (ed.drag) ed.cancel(); else { ed.placing = null; ed.select(null); panels(); } }
+  if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') toArena();
 });
 addEventListener('keyup', (e) => arena?.keys.delete(e.code)); addEventListener('blur', () => arena?.keys.clear());
 
@@ -190,8 +209,8 @@ const pct = (k) => Math.round((arena.tune[k] / TUNE[k]) * 100) + '%';
 function targetDef() { if (target === 'none') return null; return robots.find((r) => r.id === target) || dummyRobot(); }
 function restart() { arena.start(ed.robot, targetDef()); controlsList(); }
 function toArena() {
-  if (massOf(ed.robot) > MASS_LIMIT) { toast('Too heavy to test. Get the robot under the weight limit first.'); return; }
-  saveNow(); wake(); document.activeElement?.blur?.(); mode = document.body.dataset.mode = 'arena'; arena.keys.clear();
+  if (massOf(ed.robot) > MASS_LIMIT) toast('Over the weight limit, but fine for testing.');
+  ed.cancel(); ed.placing = null; if (ed.mode === 'custom') ed.finish(); saveNow(); wake(); document.activeElement?.blur?.(); mode = document.body.dataset.mode = 'arena'; arena.keys.clear();
   $('foe').innerHTML = '<option value="dummy">Crash dummy</option><option value="none">Nobody</option>' + robots.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join(''); $('foe').value = target; if (!$('foe').value) $('foe').value = target = 'dummy';
   restart();
 }
@@ -212,14 +231,20 @@ document.querySelector('#tune summary').addEventListener('click', (e) => e.curre
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? 'Sound off' : 'Sound on'; };
 
 // ---------- part pictures ----------
-function thumbnails() {
-  const c = document.createElement('canvas'), r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(112, 112, false); r.toneMapping = THREE.ACESFilmicToneMapping;
-  const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, 0.1, 10), out = {}; s.add(new THREE.HemisphereLight(0xffffff, 0x555a63, 2.4)); const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 4, 3); s.add(l);
-  for (const [k, D] of Object.entries(DEVICES)) {
-    const d = { type: k, x: GRID.x / 2 - (D.wheel ? D.len : D.size) / 2, y: 0, z: GRID.z / 2 - D.size / 2, dir: D.wheel ? 0 : 2, fwd: 4 }, m = Object.values(deviceMeshes(d)); if (!D.wheel) d.fwd = 4;
-    m.forEach((o) => s.add(o)); const z = (D.size * S) / (D.wheel ? 0.56 : 0.44); cam.position.set(1.05 * z, 0.95 * z + 0.1, 1.05 * z); cam.lookAt(0, ((D.wheel ? D.size : D.len) * S) / 2, 0); r.render(s, cam); out[k] = c.toDataURL(); m.forEach((o) => s.remove(o));
-  }
-  r.dispose(); r.forceContextLoss(); return out;
+let studio = null;
+function picture(objs) {
+  if (!studio) { const c = document.createElement('canvas'), r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(128, 128, false); r.toneMapping = THREE.ACESFilmicToneMapping; const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0x6b727d, 1.6)); const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 4, 3); s.add(l); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; studio = { c, r, s, cam: new THREE.PerspectiveCamera(26, 1, 0.05, 40) }; }
+  const { c, r, s, cam } = studio, g = new THREE.Group(), cells = new Map();
+  for (const o of objs) if (isDev(o)) for (const m of Object.values(deviceMeshes(o))) g.add(m); else for (const [x, y, z, m, p] of partCells(o)) cells.set(key(x, y, z), { m, p });
+  const m = cellMesh(cells); if (m) g.add(m); s.add(g); g.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere()), d = (b.radius / Math.sin(0.227)) * 0.92; cam.position.set(b.center.x + d * 0.58, b.center.y + d * 0.52, b.center.z + d * 0.63); cam.lookAt(b.center); r.render(s, cam); s.remove(g); return c.toDataURL();
+}
+function pictures() {
+  const out = {}, base = (k) => ({ type: k, x: 10, y: 2, z: 10, g: 0, p: 0 });
+  for (const [k, D] of Object.entries(DEVICES)) out[k] = picture([{ ...base(k), dir: D.wheel ? 0 : 2, fwd: D.wheel ? 2 : 4 }]);
+  for (const [k, P] of Object.entries(PARTS)) if (P.cat) out[k] = picture([{ ...base(k), s: P.s, m: P.m, dir: ['scoop', 'wedge', 'plate', 'bumper'].includes(k) ? 4 : 2, fwd: ['scoop', 'wedge', 'plate', 'bumper'].includes(k) ? 2 : 4 }]);
+  $('frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => { const r = frameRobot(k); return `<button data-frame="${k}"><img src="${picture([...r.parts, ...r.devs])}" alt=""><b>${f.name}</b><span>${f.note}</span></button>`; }).join('');
+  return out;
 }
 
 // ---------- loop ----------
@@ -230,7 +255,7 @@ function frame(now) {
 function draw(dt) {
   if (mode === 'editor') {
     const c = Math.cos(orbit.pitch) * orbit.dist; camera.position.set(orbit.target.x + Math.sin(orbit.yaw) * c, orbit.target.y + Math.sin(orbit.pitch) * orbit.dist, orbit.target.z + Math.cos(orbit.yaw) * c); camera.lookAt(orbit.target); camera.updateMatrixWorld();
-    if (ed.drag) ed.hover(null); else if (ptr.in && !ptr.drag) { ed.setRay(ptr.x, ptr.y); const h = ed.hit(); ed.plan0 = h && ed.tool === 'place' ? ed.plan(h) : null; ed.hover(h); } else ed.hover(null);
+    if (ptr.in && !ptr.drag) { ed.setRay(ptr.x, ptr.y); canvas.style.cursor = ed.hover(ed.hit()); } else { if (!ed.o) ed.setRay(0, 0); ed.hover(null); }
     const t = $('tip'); t.hidden = !ed.info; if (ed.info) { t.textContent = ed.info; t.style.transform = `translate(${ptr.cx + 16}px,${ptr.cy + 16}px)`; }
     ed.tick(dt); renderer.render(shop, camera);
   } else if (mode === 'arena') {
@@ -243,7 +268,7 @@ async function boot() {
   arena = new Arena(RAPIER, ring, camera); $('sliders').innerHTML = SLIDERS.map(([k, n, a, b, t]) => `<label title="${t}"><span>${n}</span><output id="o_${k}">100%</output><input id="s_${k}" type="range" min="${a}" max="${b}" step="0.05" value="1"></label>`).join('');
   $('sliders').oninput = (e) => { const k = e.target.id.slice(2); arena.tune[k] = TUNE[k] * +e.target.value; $('o_' + k).textContent = pct(k); };
   $('sliderReset').onclick = () => { for (const [k] of SLIDERS) { arena.tune[k] = TUNE[k]; $('s_' + k).value = 1; $('o_' + k).textContent = '100%'; } };
-  load(); buildPanels(thumbnails()); mode = document.body.dataset.mode = 'editor'; openRobot(current); requestAnimationFrame(frame);
+  load(); pics = pictures(); $('tools').innerHTML = TOOLS.map(([t, n, k]) => `<button data-tool="${t}">${n}<kbd>${k}</kbd></button>`).join(''); palette(); mode = document.body.dataset.mode = 'editor'; openRobot(current); requestAnimationFrame(frame);
 }
 window.vrw = { ed, orbit, robots: () => robots, get arena() { return arena; }, toArena, toEditor, draw };
 boot().catch((e) => { $('loading').textContent = `The game could not start: ${e.message}`; });

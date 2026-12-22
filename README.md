@@ -1,9 +1,10 @@
 # Voxel Robot Wars
 
-Browser game about building combat robots cell by cell and testing them with real physics.
+Browser game about building combat robots from stretchable parts and testing them with real physics.
 
 - `src/`: version 2, the robot editor, physics and test arena
-  - `model.js`: grid, materials, parts, what is attached to what, example robots
+  - `model.js`: grid, materials, motors, hinges and wheels, what is attached to what
+  - `parts.js`: frames and stretchable parts, how they turn into cells, symmetry, saving, example robots
   - `sim.js`: physics, damage and breaking; runs without a screen
   - `editor.js`, `arena.js`, `voxels.js`, `main.js`, `index.html`: what you see
 - `v0/`: the first prototype, kept playable

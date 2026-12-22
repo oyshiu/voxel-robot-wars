@@ -30,7 +30,7 @@ export const DEVICES = {
 };
 export const MOTOR_TORQUE = 210; // N·m
 export const isMover = (d) => d.type === 'motor' || d.type === 'hinge';
-export const isWheel = (d) => !!DEVICES[d.type].wheel;
+export const isWheel = (d) => !!DEVICES[d.type]?.wheel;
 
 // ---------- directions: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z ----------
 export const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -158,17 +158,26 @@ export function clearance(r, d, occ = occupancy(r)) {
   const reach = sweep(d, moving, (x, y, z) => inGrid(x, y, z) && fixed.has(key(x, y, z)), t);
   return { reach, target: t, clear: Math.abs(reach - t) < 1e-6, load: moving.length };
 }
+// does an upright spinning weapon reach below the bottom of the drive wheels?
+export function scrapes(r, d) {
+  if (d.type !== 'motor' || d.dir >> 1 === 1) return false;
+  const wheels = r.devs.filter((w) => isWheel(w) && w.g === 0 && w.dir < 2); if (!wheels.length) return false;
+  const floor = Math.min(...wheels.map((w) => w.y)), p = pivotOf(d), side = d.dir < 2 ? 2 : 0, gs = carried(r, d.id); let far = 0;
+  for (const [k, c] of r.cells) if (gs.has(c.g)) { const q = unkey(k); far = Math.max(far, Math.hypot(Math.abs(q[1] + 0.5 - p[1]) + 0.35, Math.abs(q[side] + 0.5 - p[side]) + 0.35)); }
+  return p[1] - far < floor;
+}
 export function problems(r) {
   const out = [], occ = occupancy(r), seen = reachable(r, occ);
   const loose = [...r.cells.values()].filter((c) => !seen.has(c)).length + r.devs.filter((d) => !seen.has(d)).length;
   const m = massOf(r);
-  if (m > MASS_LIMIT) out.push(`${(m - MASS_LIMIT).toFixed(1)} kg over the limit. Remove cells or use lighter material.`);
+  if (m > MASS_LIMIT) out.push(`${(m - MASS_LIMIT).toFixed(1)} kg over the limit. Shrink a part or use a lighter material.`);
   if (loose) out.push(`${loose} loose ${loose === 1 ? 'piece is' : 'pieces are'} not attached (red) and will be left out.`);
   if (!r.devs.some((d) => isWheel(d) && d.g === 0 && d.dir < 2)) out.push('No drive wheels. Put wheels on the left and right sides.');
   for (const d of r.devs) if (isMover(d)) {
     const c = clearance(r, d, occ), n = DEVICES[d.type].name.toLowerCase();
     if (!c.load) out.push(`Nothing is built on the ${n}'s yellow plate yet.`);
     else if (!c.clear) out.push(d.type === 'motor' ? 'A spinning part hits your own frame, so its motor is jammed.' : `A hinge stops at ${Math.round((c.reach * 180) / Math.PI)}° because it meets your own frame.`);
+    if (c.load && scrapes(r, d)) out.push('A spinning part reaches the floor, so it will jam. Move its motor up or make the part smaller.');
   }
   return out;
 }

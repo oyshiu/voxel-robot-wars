@@ -17,7 +17,7 @@ export const PARTS = {
   blade: { name: 'Blade', cat: 'weapon', s: [8, 3, 4], m: 'steel', note: 'Wide with a thin edge.', shape: (a, b, c, A, B, C) => mid(b, B) < Math.max(least(B), (B / 2) * (1 - c / C)) },
   scoop: { name: 'Scoop', cat: 'weapon', s: [10, 4, 6], min: [2, 2, 2], m: 'steel', note: 'Flat lip that slides under others. Put it on a hinge arm to flip them.', shape: (a, b, c) => b === 0 || c === 0 },
   plate: { name: 'Plate', cat: 'armour', s: [10, 4, 1], m: 'alu', shape: solid, note: 'Flat armour. Pull it thicker for more protection.' },
-  wedge: { name: 'Wedge', cat: 'armour', s: [12, 4, 5], min: [2, 2, 2], m: 'alu', note: 'Ramp that makes others ride up over you.', shape: (a, b, c, A, B, C) => b < Math.max(1, B * (1 - c / C)) },
+  wedge: { name: 'Wedge', cat: 'armour', s: [12, 4, 5], min: [2, 2, 2], m: 'alu', note: 'Ramp that makes others ride up over you.', shape: (a, b, c, A, B, C) => { const h = Math.max(1, B * (1 - c / C)); return b < h && (b >= h - 2 || c === 0 || a === 0 || a === A - 1); } },
   bumper: { name: 'Bumper', cat: 'armour', s: [12, 3, 2], m: 'rubber', note: 'Soft edge that soaks up hits.', shape: (a, b, c, A, B, C) => !(c === C - 1 && C > 1 && (corner(b, B) || corner(a, A))) },
   block: { name: 'Block', cat: 'armour', s: [4, 4, 4], m: 'alu', shape: solid, note: 'Plain box. Raise or connect things with it.' },
   hull: { name: 'Frame', s: [12, 16, 4], min: [6, 8, 4], max: [20, 26, 9], m: 'alu', note: 'Pull its sides to change the size of the robot. Wheels follow.', shape: (a, b, c, A, B, C) => (c === 0 || c === C - 1 ? 2 : a === 0 || b === 0 || a === A - 1 || b === B - 1 ? 1 : 0) },
@@ -216,6 +216,25 @@ export function remove(r, id, sym = true) {
 }
 export function setProps(r, id, props, sym = true) {
   return attempt(r, (n) => { for (const [q] of orbit(n, find(n, id), sym)) { Object.assign(q, props); if (q.type === 'custom') q.cells = q.cells.map(([k, m, p]) => [k, props.m ?? m, props.p ?? p]); } }, { loose: true });
+}
+// Customise mode: change single cells of one part. edits: Map cell key -> {m, p}, or null to cut the cell away. Copies change the same way.
+export function editCells(r, id, edits, sym = true) {
+  return attempt(r, (n) => {
+    const per = new Map(), seen = new Set(), st = [...edits].map(([k, c]) => [find(n, id), k, c]);
+    while (st.length) {
+      const [q, k, c] = st.pop(), tag = q.id + ':' + k; if (seen.has(tag)) continue;
+      seen.add(tag); if (!per.has(q)) per.set(q, new Map()); per.get(q).set(k, c);
+      if (sym) for (const T of symmetries(n, q)) { const img = image(n, q, T), t = img && twinOf(n, q, img); if (t) { const w = T.vec(unkey(k).map((v, i) => v + 0.5 - T.at[i])).map((v, i) => Math.floor(v + T.at[i])); if (inGrid(...w)) st.push([t, key(...w), c]); } }
+    }
+    const taken = occupancy(r);
+    for (const [q, list] of per) {
+      const cells = new Map(); for (const [k, c] of r.cells) if (c.o === q.id) cells.set(k, { m: c.m, p: c.p });
+      for (const [k, c] of list) if (!c) cells.delete(k); else if (cells.has(k) || !taken.has(k)) cells.set(k, { ...c });
+      if (!cells.size) return false;
+      n.parts[n.parts.indexOf(q)] = setCells(q, cells);
+    }
+    return true;
+  }, { loose: true });
 }
 // quarter turn on its mount
 export function turn(r, id, sym = true) {

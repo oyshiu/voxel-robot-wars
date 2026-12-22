@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as P from '../src/parts.js';
-import { key, problems, massOf, reachable } from '../src/model.js';
+import { key, problems, massOf, reachable, unkey } from '../src/model.js';
 
 const byType = (r, t) => P.objects(r).filter((o) => o.type === t);
 const spinner = () => { const r = P.frameRobot('low'), m = P.mount(r, 'motor', 2, 2, { off: [0, 0, 4] }), b = P.mount(r, 'bar', m, 2, { s: [12, 4, 2] }); return { r, m, b }; };
@@ -62,4 +62,20 @@ test('saving keeps parts, and robots drawn cell by cell still open', () => {
   for (const r of P.examples()) { const t = P.deserialize(JSON.parse(JSON.stringify(P.serialize(r)))); assert.deepEqual([...t.cells], [...r.cells]); }
   const old = { v: 2, id: 'x', name: 'Old', next: 3, devs: [{ id: 1, type: 'core', x: 12, y: 3, z: 12, dir: 2, g: 0 }, { id: 2, type: 'motor', x: 12, y: 6, z: 12, dir: 2, g: 0 }], cells: [[key(11, 3, 12), 1, 0, 0], [key(12, 9, 12), 2, 2, 1]] };
   const n = P.deserialize(old); assert.equal(n.cells.size, 2); assert.equal(n.parts.length, 2); assert.ok(massOf(n) > 0); assert.equal(reachable(n).size, 4);
+});
+test('customising a part keeps both ends of a spinning bar even', () => {
+  const { r, b } = spinner(), cells = () => [...r.cells].filter(([, c]) => c.o === b), n = cells().length;
+  const [k] = cells().sort((p, q) => unkey(p[0])[0] - unkey(q[0])[0])[0];
+  assert.ok(P.editCells(r, b, new Map([[k, null]])));
+  assert.equal(P.find(r, b).type, 'custom');
+  const cut = n - cells().length, xs = cells().map(([c]) => unkey(c)[0] + 0.5);
+  assert.ok(cut >= 2 && cut <= 4); assert.ok(Math.abs(xs.reduce((a, v) => a + v, 0) / xs.length - 14) < 1e-9);
+  assert.equal(P.editCells(r, b, new Map(cells().map(([c]) => [c, null]))), false);
+});
+test('a front disc that would dig into the floor is reported', () => {
+  const r = P.frameRobot('compact'), m = P.mount(r, 'motor', 2, 4, { off: [0, 1, 0] }), d = P.mount(r, 'disc', m, 4, { s: [6, 6, 2] });
+  P.mount(r, 'tip', d, 2);
+  assert.ok(problems(r).some((t) => t.includes('floor')), JSON.stringify(problems(r)));
+  for (let i = 0; i < 9; i++) P.move(r, m, 2);
+  assert.ok(!problems(r).some((t) => t.includes('floor')));
 });
