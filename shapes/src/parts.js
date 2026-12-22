@@ -6,6 +6,7 @@ import { MATERIALS } from './materials.js';
 import { cleanLivery } from './livery.js';
 
 export const LIMIT = 200;
+export const KEYS = { Space: 'Space', KeyE: 'E', KeyQ: 'Q', KeyG: 'G' };
 export const PAINTS = [null, 0xe7b416, 0xe0532f, 0x2f7fe0, 0x3a9c5f, 0xd9dce0, 0x8a55c8, 0x33373e];
 const D = Math.PI / 180;
 // [start, min, max, step]; fill = how solid the part is compared with a hollow body
@@ -161,11 +162,12 @@ export function cut(r, id) { const f = family(r, id), list = r.items.filter((i) 
 export function stamp(list) { const ids = new Map(list.map((i) => [i.id, uid()])); return list.map((i, n) => { const o = JSON.parse(JSON.stringify(i)); o.id = ids.get(i.id); o.on = n ? ids.get(i.on) : null; return o; }); }
 const nest = (root, ...kids) => [root, ...kids.flatMap(([at, list]) => { list[0].on = root.id; list[0].at = at; return list; })];
 
+// spot: where the fight simulator puts it on the top of a plain frame
 export const WEAPONS = {
-  lifter: { name: 'Lifter', note: 'Slides under and throws. Put it at the back of the top.', make: (reach = 0.85) => nest(make('hinge', { p: { w: 0.36 } }), [{}, nest(make('arm', { p: { l: Math.min(1.6, +reach.toFixed(2)), w: 0.3, h: 0.07, end: 0.8 }, tilt: -5 }), [{ f: 3 }, [make('wedge', { p: { w: 1, l: 0.6 } })]])]) },
-  hammer: { name: 'Hammer', note: 'Swings over the top. Put it in the middle of the top.', make: () => nest(make('hinge', { spin: 180, max: 150, p: { w: 0.2, h: 0.16 } }), [{}, nest(make('arm', { p: { l: 0.95, w: 0.08, h: 0.07 } }), [{ f: 4, v: 0.86 }, [make('head', { p: { w: 0.24, l: 0.2, h: 0.24 } })]])]) },
-  spinner: { name: 'Spinning bar', note: 'A heavy bar that spins flat.', make: () => nest(make('motor'), [{}, nest(make('bar', { p: { l: 1.3, h: 0.07 } }))]) },
-  saw: { name: 'Upright saw', note: 'A toothed disc on a stand. Put it on the top, a little to one side.', make: (reach = 0.7) => nest(make('arm', { p: { l: Math.min(1.6, +(reach + 0.33).toFixed(2)), w: 0.06, h: 0.1, end: 1 } }), [{ f: 0, u: -0.84 }, nest(make('motor', { p: { r: 0.1 } }), [{}, [make('disc', { p: { r: 0.2, h: 0.05 } })]])]) },
+  lifter: { name: 'Lifter', note: 'Slides under and throws. Put it at the back of the top.', spot: [0, -0.7], make: (reach = 0.85) => nest(make('hinge', { p: { w: 0.36 } }), [{}, nest(make('arm', { p: { l: Math.min(1.6, +reach.toFixed(2)), w: 0.3, h: 0.07, end: 0.8 }, tilt: -5 }), [{ f: 3 }, [make('wedge', { p: { w: 1, l: 0.6 } })]])]) },
+  hammer: { name: 'Hammer', note: 'Swings over the top. Put it in the middle of the top.', spot: [0, 0], make: (reach = 0.35) => nest(make('hinge', { spin: 180, max: 180, p: { w: 0.2, h: 0.16 } }), [{}, nest(make('arm', { p: { l: Math.min(1.6, +(reach + 0.65).toFixed(2)), w: 0.08, h: 0.07 } }), [{ f: 4, v: 0.86 }, [make('head', { p: { w: 0.24, l: 0.2, h: 0.24 } })]])]) },
+  spinner: { name: 'Spinning bar', note: 'A heavy bar that spins flat.', spot: [0, 0], make: () => nest(make('motor'), [{}, nest(make('bar', { p: { l: 1.3, h: 0.07 } }))]) },
+  saw: { name: 'Upright saw', note: 'A toothed disc on a stand. Put it on the top, a little to one side.', spot: [0.35, 0.4], make: (reach = 0.7) => nest(make('arm', { p: { l: Math.min(1.6, +(reach + 0.33).toFixed(2)), w: 0.06, h: 0.1, end: 1 } }), [{ f: 0, u: -0.84 }, nest(make('motor', { p: { r: 0.1 } }), [{}, [make('disc', { p: { r: 0.2, h: 0.05 } })]])]) },
 };
 export const FRAMES = {
   low: { name: 'Low and wide', note: 'Hard to tip over', p: { w: 1, l: 1.1, h: 0.18, front: 0.2 }, r: 0.16 },
@@ -184,7 +186,7 @@ export function examples() {
   const out = [], start = (kind, name, id) => { const r = frameRobot(kind, name); r.id = id; out.push(r); return [r, r.items[0]]; };
   { const [r, f] = start('low', 'Scoop', 'ex-scoop'); { const at = { s: 0, f: TOP, u: 0, v: -0.7 }; attach(r, weaponFor(r, 'lifter', at), f.id, at); } attach(r, [make('plate', { p: { w: 0.9, l: 0.16, h: 0.03 }, tilt: 60 })], f.id, { s: 0, f: 6, u: 0, v: 0 }); attach(r, [make('block', { p: { w: 0.14, l: 0.7, h: 0.06, top: 0.7 } })], f.id, { s: 0, f: TOP, u: 0.8, v: 0 }, { mirror: true }); }
   { const [r, f] = start('compact', 'Whirl', 'ex-whirl'); f.mat = 'steel'; f.p.h = 0.12; f.p.front = 0.1; for (const i of r.items) if (i.type === 'wheel') i.p.r = 0.13; const w = WEAPONS.spinner.make(), bar = w[1]; bar.p.l = 1.6; bar.p.h = 0.1; attach(r, w, f.id, { s: 0, f: TOP, u: 0, v: 0.1 }); for (const u of [0.93, -0.93]) attach(r, [make('block', { mat: 'steel', p: { w: 0.1, l: 0.1, h: 0.16 } })], bar.id, { s: 0, f: 0, u, v: 0 }); }
-  { const [r, f] = start('long', 'Knocker', 'ex-knocker'); f.mat = 'steel'; attach(r, WEAPONS.hammer.make(), f.id, { s: 0, f: TOP, u: 0, v: 0.2 }); attach(r, [make('wedge', { p: { w: 0.9, l: 0.35, h: 0.28 } })], f.id, { s: 0, f: 3, u: 0, v: 0.6 }); attach(r, [make('plate', { mat: 'steel', p: { w: 0.75, l: 0.3, h: 0.03 } })], f.id, { s: 0, f: 4, u: 0, v: 0 }); }
+  { const [r, f] = start('long', 'Knocker', 'ex-knocker'); attach(r, WEAPONS.hammer.make(), f.id, { s: 0, f: TOP, u: 0, v: 0.2 }); attach(r, [make('wedge', { p: { w: 0.9, l: 0.35, h: 0.28 } })], f.id, { s: 0, f: 3, u: 0, v: 0.6 }); attach(r, [make('plate', { mat: 'steel', p: { w: 0.75, l: 0.3, h: 0.03 } })], f.id, { s: 0, f: 4, u: 0, v: 0 }); }
   { const [r, f] = start('long', 'Buzz', 'ex-buzz'); { const at = { s: 0, f: TOP, u: 0.42, v: 0.5 }; attach(r, weaponFor(r, 'saw', at), f.id, at); } attach(r, [make('plate', { p: { w: 0.55, l: 0.4, h: 0.03 }, tilt: 25 })], f.id, { s: 0, f: TOP, u: 0, v: -0.55 }); attach(r, [make('spike')], f.id, { s: 0, f: 3, u: 0.75, v: 0 }, { mirror: true }); }
   return out;
 }

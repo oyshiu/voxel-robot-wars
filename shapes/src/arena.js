@@ -1,6 +1,7 @@
 // The test arena: runs the simulation, draws it, and keeps the score.
 import * as THREE from 'three';
 import { Sim, STEP, HALF, TUNE } from './sim.js';
+import { pilot } from './pilot.js';
 import { partMeshes, wheelMesh, stage } from './view.js';
 
 const UP = new THREE.Vector3(0, 1, 0), V = THREE.Vector3, Q = THREE.Quaternion, turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -20,7 +21,7 @@ export class Arena {
   start(def, foe) {
     this.stop(); this.defs = [def, foe]; this.sim = new Sim(this.RAPIER, this.tune); this.sim.tune = this.tune;
     this.me = this.sim.addRobot(def, { x: 0, y: 0.01, z: -3.5 }, 0); this.foe = this.sim.addRobot(foe, { x: 0, y: 0.01, z: 1 }, Math.PI * 0.8, foe.movers.length ? 1 : this.tune.dummy);
-    Object.assign(this, { best: { air: 0, hit: 0, flips: 0 }, rest: this.foe.main.body.worldCom().y, acc: 0, oops: 0, jump: true, heading: 0, yaw: 0, upside: 0, zoom: 0 });
+    Object.assign(this, { best: { air: 0, hit: 0, flips: 0 }, rest: this.foe.main.body.worldCom().y, acc: 0, oops: 0, jump: true, heading: 0, yaw: 0, zoom: 0 });
   }
   stop() { for (const v of this.views.values()) this.world.remove(v.o); this.views.clear(); this.sparks.length = this.smoke.length = 0; this.sim?.destroy(); this.sim = null; }
   again() { this.start(...this.defs); }
@@ -29,19 +30,11 @@ export class Arena {
     const R = p.robot || p.from, dead = !!R?.dead || !p.robot, tag = p.version + (dead ? 0.5 : 0); if (v.version === tag) return v; v.version = tag; v.o.clear();
     for (const part of p.parts) v.o.add(partMeshes(part, dead)); if (p.wheel) v.o.add(wheelMesh(p.wheel, p.wheel.color ?? R?.def.glow ?? 0xffffff)); return v;
   }
-  think() { // the other robot: gets back on its wheels by itself, and comes at you when asked to
-    const F = this.foe, I = F.input, B = F.main.body, r = B.rotation(), up = 1 - 2 * (r.x ** 2 + r.z ** 2); this.upside = up < 0.4 ? this.upside + STEP : 0; I.up = this.upside > 1.5 ? (this.fights ? 1 : 1.8) : 0; I.keys.clear(); // standing still it is for practice, so it always gets up again
-    if (I.up && this.upside % 1.3 < 0.1) for (const q of F.movers) if (q.type === 'hinge') I.keys.add(q.bind); // weapons help to push off the floor
-    if (!this.fights || F.dead) { I.f = I.t = 0; return; }
-    const p = B.translation(), m = this.me.main.body.translation(), dx = m.x - p.x, dz = m.z - p.z, d = turnBy(Math.atan2(dx, dz) - Math.atan2(2 * (r.x * r.z + r.w * r.y), 1 - 2 * (r.x * r.x + r.y * r.y))), t = this.sim.time;
-    I.t = Math.max(-0.7, Math.min(0.7, d * 2)); I.f = Math.abs(d) < 0.6 ? (Math.sin(t * 1.8) > -0.4 ? 0.8 : -0.8) : 0;
-    for (const q of F.movers) if (q.type === 'motor' ? !q.on && t > 0.5 : Math.hypot(dx, dz) < 1.7 && Math.abs(d) < 0.5 && t % 0.7 < 0.1) I.keys.add(q.bind);
-  }
   update(dt) {
     const s = this.sim; if (!s) return; const k = this.keys, on = (...c) => c.some((q) => k.has(q)), I = this.me.input;
     I.f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); I.t = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); I.keys = k; I.lift = on('KeyF'); I.up = +on('KeyX');
     this.acc += Math.min(dt, 0.05) * this.slow; const t0 = performance.now(); let n = 0;
-    while (this.acc >= STEP) { this.think(); s.step(); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
+    while (this.acc >= STEP) { pilot(s, this.foe, this.me, { fights: this.fights }); s.step(); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
     const f = this.acc / STEP, a = new V(), b = new V(), q = new Q(), r = new Q(); for (const [p, v] of this.views) if (p.gone) { this.world.remove(v.o); this.views.delete(p); }
     for (const p of s.pieces) { const v = this.view(p); v.o.position.copy(a.copy(p.p0).lerp(b.copy(p.p1), f)); v.o.quaternion.copy(q.copy(p.q0).slerp(r.copy(p.q1), f)); }
     for (const e of s.takeFx()) this.effect(e);
