@@ -17,15 +17,22 @@ export async function pack(robots) {
   const slim = robots.map((r) => { const n = new Map(r.items.map((i, k) => [i.id, k])); return { n: r.name, c: r.livery, i: r.items.map(({ id, on, ...i }) => ({ ...i, on: n.get(on) ?? null })) }; }), raw = new TextEncoder().encode(JSON.stringify(slim));
   return typeof CompressionStream === 'undefined' ? PLAIN + toText(raw) : HEAD + toText(await through(raw, new CompressionStream('deflate-raw')));
 }
+// Finds the code in a pasted message. A chat may have broken it into lines, so first everything after the start counts as code; if that does not work out, it ends at the first space or line break
+async function dig(text, start, read) {
+  const s = String(text); let err; if (s.length > MOST) throw new Error('too long');
+  for (const t of [s.replace(/\s+/g, ''), ...(s.match(new RegExp(`${start}[01]\\.\\S*`, 'g')) || []).slice(0, 5)]) try { return await read(t); } catch (e) { err = e; } throw err;
+}
 // arenas travel the same way, one at a time
 export async function packArena({ name, traps }) { const raw = new TextEncoder().encode(JSON.stringify({ name, traps })); return typeof CompressionStream === 'undefined' ? `ARENA0.${toText(raw)}` : `ARENA1.${toText(await through(raw, new CompressionStream('deflate-raw')))}`; }
-export async function unpackArena(text) {
-  const t = String(text).replace(/\s+/g, ''), at = t.search(/ARENA[01]\./); if (at < 0 || t.length > MOST) throw new Error('not an arena code');
+export const unpackArena = (text) => dig(text, 'ARENA', readArena);
+async function readArena(t) {
+  const at = t.search(/ARENA[01]\./); if (at < 0 || t.length > MOST) throw new Error('not an arena code');
   const body = toBytes(t.slice(at + 7).match(/^[\w-]*/)[0]), a = cleanArena(JSON.parse(new TextDecoder().decode(t[at + 5] === '1' ? await through(body, new DecompressionStream('deflate-raw'), MOST) : body))); if (!a) throw new Error('no arena in it'); return cleanArena({ ...a, id: null });
 }
 // Nothing in a code is trusted: every number is brought back into its range and unknown parts are left out
-export async function unpack(text) {
-  const t = String(text).replace(/\s+/g, ''), at = t.search(/ROBOT[01]\./); if (at < 0 || t.length > MOST) throw new Error('not a robot code');
+export const unpack = (text) => dig(text, 'ROBOT', readRobots);
+async function readRobots(t) {
+  const at = t.search(/ROBOT[01]\./); if (at < 0 || t.length > MOST) throw new Error('not a robot code');
   const body = toBytes(t.slice(at + HEAD.length).match(/^[\w-]*/)[0]), raw = t.startsWith(HEAD, at) ? await through(body, new DecompressionStream('deflate-raw'), MOST * 10) : body;
   const list = JSON.parse(new TextDecoder().decode(raw)), robots = (Array.isArray(list) ? list : []).slice(0, 100).map(clean).filter(Boolean); if (!robots.length) throw new Error('no robots in it'); return robots;
 }

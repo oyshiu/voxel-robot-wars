@@ -13,6 +13,9 @@ test('a robot comes back from its code exactly as it was', async () => {
   back.forEach((r, n) => { assert.equal(r.name, all[n].name); assert.equal(P.print(r), P.print(all[n]), r.name); assert.notEqual(r.items[0].id, all[n].items[0].id); });
   const one = await pack([all[0]]); assert.ok(one.length < 1500, `${one.length}`); assert.equal((await unpack(`Here is my robot:\n${one.slice(0, 40)}\n${one.slice(40)}\n`))[0].name, 'Scoop');
 });
+test('a code still works with words before and after it', async () => {
+  const one = await pack([P.examples()[0]]); for (const t of [`Try ${one} and tell me`, `Try this:\n${one}\nGood luck!`, `${one}\n\n${one}`]) assert.equal((await unpack(t))[0].name, 'Scoop');
+});
 test('broken or made-up codes are refused', async () => {
   for (const t of ['', 'hello', 'ROBOT1.', 'ROBOT1.abc', (await pack(P.examples())).slice(0, 200), code([]), code({}), code([{ n: 'x', i: [{ type: 'wheel' }] }])]) await assert.rejects(unpack(t), undefined, t.slice(0, 20));
 });

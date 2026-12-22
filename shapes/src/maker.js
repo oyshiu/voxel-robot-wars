@@ -17,7 +17,7 @@ export const choices = (on) => group('Ready-made', READY, on) + group('My arenas
 
 // on: { test(), leave() }. picture(type) => image url
 export function maker({ RAPIER, scene, camera, canvas, view, picture, toast, on }) {
-  let arena = null, sim = null, picked = -1, placing = null, ghost = null, press = null, carry = null, undo = [], redo = [], zoom = 1, back = null, live = null, fog = null, todo = 0; const pan = { x: 0, z: 0 }, ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), at = new THREE.Vector3();
+  const touch = matchMedia('(pointer:coarse)').matches; let arena = null, sim = null, picked = -1, placing = null, ghost = null, press = null, carry = null, undo = [], redo = [], zoom = 1, back = null, live = null, fog = null, todo = 0; const pan = { x: 0, z: 0 }, ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), at = new THREE.Vector3();
   const frame = (opacity) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity, depthTest: false, depthWrite: false, toneMapped: false })), l = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ depthTest: false, toneMapped: false })); m.add(l); m.renderOrder = 5; l.renderOrder = 6; m.visible = false; scene.add(m); return m; }, mark = frame(0.16), shade = frame(0.4);
   const arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[0, 0.45], [0.28, 0], [-0.28, 0]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: PICKED, depthTest: false, side: THREE.DoubleSide, toneMapped: false })); arrow.renderOrder = 6; arrow.visible = false; scene.add(arrow);
   const show = (m, t, color) => { m.visible = !!t; if (!t) return; const [w, l] = spanOf(t); m.position.set(t.x, 0.03, t.z); m.scale.set(w, 1, l); m.material.color.setHex(color); m.children[0].material.color.setHex(color); };
@@ -42,7 +42,7 @@ export function maker({ RAPIER, scene, camera, canvas, view, picture, toast, on 
   function panels() {
     if (!arena || live) return; $('mPick').innerHTML = choices(arena.id); if (document.activeElement !== $('mName')) $('mName').value = arena.name; $('mUndo').disabled = !undo.length; $('mRedo').disabled = !redo.length; $('mDel').disabled = !mine(); $('mCount').textContent = `${arena.traps.length} of ${MOST} traps`;
     for (const b of $('mLeft').querySelectorAll('[data-kind]')) b.classList.toggle('on', b.dataset.kind === placing);
-    const t = sel(); $('mHint').textContent = placing ? `Tap the floor to place it.${turns(placing) ? ' R turns it.' : ''} Esc cancels.` : t ? 'Drag it to move it.' : arena.traps.length ? 'Tap a trap to change it, or pick a new one from the list.' : 'Pick a trap from the list, then tap the floor.';
+    const t = sel(); $('mHint').textContent = placing ? `Tap the floor to place it.${touch ? '' : `${turns(placing) ? ' R turns it.' : ''} Esc cancels.`}` : t ? 'Drag it to move it.' : arena.traps.length ? 'Tap a trap to change it, or pick a new one from the list.' : 'Pick a trap from the list, then tap the floor.';
     let h = notes(arena).map((n) => `<p class="note">${esc(n)}</p>`).join('');
     if (t) {
       const T = TRAPS[t.type]; h += `<h2>${T.name}</h2><p class="dim">${T.note}</p>`;
@@ -101,14 +101,14 @@ export function maker({ RAPIER, scene, camera, canvas, view, picture, toast, on 
     const step = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] }[e.code]; if (step && sel() && !e.target.closest?.('input,select')) { e.preventDefault(); alter((t) => { t.x += step[0]; t.z += step[1]; }); }
   }
   return {
-    down, move, up, key, wheel: (e) => zoomBy(Math.exp(e.deltaY * 0.0012)), get arena() { return arena; }, get sim() { return sim; },
+    down, move, up, key, lost() { if (carry) cancel(); press = carry = null; }, wheel: (e) => zoomBy(Math.exp(e.deltaY * 0.0012)), get arena() { return arena; }, get sim() { return sim; },
     enter() { fog = scene.fog; scene.fog = null; zoom = 1; pan.x = pan.z = 0; open(shelf.find(shelf.ground) || shelf.own[0] || READY[0]); },
     leave() { cancel(); mark.visible = shade.visible = arrow.visible = false; if (fog) scene.fog = fog; sim?.destroy(); sim = null; view.set(null); saveShelf(); },
     draw(dt) {
       if (back !== null && (back -= dt) < 0) build(); for (todo += Math.min(dt, 0.05); todo >= STEP; todo -= STEP) sim.step(); const fx = sim.takeFx(); view.update(dt);
       const g = placing ? (ghost?.shown ? ghost : null) : press?.drag?.on ? press.drag.t : null; show(shade, g, g && blocked(g, arena.traps.filter((o, i) => placing || i !== picked)) ? STOP : GO); show(mark, sel(), PICKED); arrow.visible = !!g && g.type === 'flipper'; if (arrow.visible) { arrow.position.set(g.x, 0.04, g.z); arrow.rotation.y = (g.turn * Math.PI) / 2; }
       // look down on the whole floor, in the space the panels leave free
-      const small = innerWidth <= 700, L = small ? 0 : $('mLeft').offsetWidth, R = small ? 0 : innerWidth > 900 ? 262 : 206, top = small ? 96 : 54, bottom = small ? 200 : 60, w = innerWidth - L - R, h = innerHeight - top - bottom, tan = Math.tan((camera.fov * Math.PI) / 360), need = Math.max((HALF * 2.15 * innerHeight) / h / (2 * tan) , (HALF * 2.25 * innerHeight) / w / (2 * tan)) * zoom, a = 1.22;
+      const small = innerWidth <= 700, L = small ? 0 : $('mLeft').offsetWidth, R = small ? 0 : innerWidth > 900 ? 262 : 206, top = document.querySelector('.top.m').offsetHeight, bottom = small ? 200 : 60, w = innerWidth - L - R, h = innerHeight - top - bottom, tan = Math.tan((camera.fov * Math.PI) / 360), need = Math.max((HALF * 2.15 * innerHeight) / h / (2 * tan) , (HALF * 2.25 * innerHeight) / w / (2 * tan)) * zoom, a = 1.22;
       camera.setViewOffset(innerWidth, innerHeight, (R - L) / 2, (bottom - top) / 2, innerWidth, innerHeight); camera.position.set(pan.x, Math.sin(a) * need, pan.z + Math.cos(a) * need); camera.lookAt(pan.x, 0, pan.z); canvas.style.cursor = placing ? 'copy' : press?.drag ? 'grabbing' : ''; return fx;
     },
   };
