@@ -45,7 +45,8 @@ const bars = [...document.querySelectorAll('.top')], barSize = new ResizeObserve
 const TOUCH = matchMedia('(pointer:coarse)').matches, tapped = (s) => (TOUCH ? s.replace('Click', 'Tap') : s);
 const orbit = { yaw: 0.7, pitch: 0.42, dist: 4.1, y: 0.3 };
 function lookShop() { const wide = innerWidth > 700 ? innerWidth : 0, left = wide ? $('left').offsetWidth : 0, right = !wide ? 0 : innerWidth > 900 ? 262 : 206; // fixed, so the view never jumps when the panel opens
-  camera.setViewOffset(innerWidth, innerHeight, (right - left) / 2, wide ? -20 : 0, innerWidth, innerHeight); const D = orbit.dist * portrait(camera), c = Math.cos(orbit.pitch) * D; camera.position.set(Math.sin(orbit.yaw) * c, orbit.y + Math.sin(orbit.pitch) * D, Math.cos(orbit.yaw) * c); camera.lookAt(0, orbit.y, 0); }
+  const bar = document.querySelector('.top.e').offsetHeight, low = document.body.dataset.part ? 214 : 200; // on a phone: the space between the top bar and the parts
+  camera.setViewOffset(innerWidth, innerHeight, (right - left) / 2, wide ? -20 : (low - bar) / 2, innerWidth, innerHeight); const D = orbit.dist * portrait(camera), c = Math.cos(orbit.pitch) * D; camera.position.set(Math.sin(orbit.yaw) * c, orbit.y + Math.sin(orbit.pitch) * D, Math.cos(orbit.yaw) * c); camera.lookAt(0, orbit.y, 0); }
 
 // ---------- pictures for the buttons ----------
 let studio; const shots = new Map();
@@ -94,6 +95,7 @@ function panels(quick = false) {
   $('issues').innerHTML = quick ? $('issues').innerHTML : c.notes.map((n) => `<li>${esc(n)}</li>`).join(''); if (!live) detail(i); $('right').hidden = !i && !c.notes.length && !$('needs').textContent; save();
 }
 function detail(i) {
+  if (i) document.body.dataset.part = '1'; else delete document.body.dataset.part; // on a phone the selected part takes the place of the parts list
   if (!i) { $('detail').innerHTML = ''; return; } const t = TYPES[i.type], I = ed.instance, parent = i.on && robots[current].items.find((q) => q.id === i.on), m = ed.moverOf(i), P = m && moveOf(m) === 'motor' && ed.power(m); let h = `<h2>${t.name}<small>${weightOf(i, I.T0).toFixed(1)} kg${ed.list.filter((q) => q.item.id === i.id).length > 1 ? ' each' : ''}</small></h2>`;
   if (isMover(i)) h += `<div class="f"><span>Key</span>${seg('key', Object.entries(KEYS), i.key)}</div>`;
   if (i.type === 'hinge') h += `<div class="f">${seg('act', Object.entries(ACTS).map(([k, a]) => [k, a.name]), i.act || 'swing')}</div><p class="dim">${ACTS[i.act || 'swing'].note}</p>`;
@@ -161,6 +163,13 @@ $('addcode').onclick = async () => {
   catch { $('pastemsg').textContent = 'That is not a complete robot code. Copy all of it, from ROBOT to the end.'; }
 };
 let gone = null; $('del').onclick = () => { gone = [current, robots.splice(current, 1)[0]]; if (!robots.length) robots.push(frameRobot('low')); go(Math.min(current, robots.length - 1)); $('back2').hidden = false; clearTimeout(gone.t); setTimeout(() => { $('back2').hidden = true; }, 8000); }; $('back2').onclick = () => { robots.splice(gone[0], 0, gone[1]); go(gone[0]); $('back2').hidden = true; };
+$('done').onclick = () => ed.select(null);
+// what does not fit in the top bar of a small screen; it works the buttons that are hidden there
+const EXTRA = { editor: { title: 'This robot', name: 'name', share: 'share', copy: 'copy', redo: 'redo', del: 'del' }, maker: { title: 'This arena', name: 'mName', share: 'mShare', copy: 'mCopy', redo: 'mRedo', del: 'mDel' } };
+const extra = $('extra'), closeExtra = () => { extra.hidden = true; $(mode === 'maker' ? 'mMore' : 'more').focus(); };
+$('more').onclick = $('mMore').onclick = () => { const x = EXTRA[mode]; extra.querySelector('h1').textContent = x.title; $('rename').value = $(x.name).value; for (const b of extra.querySelectorAll('[data-via]')) b.disabled = $(x[b.dataset.via]).disabled; extra.hidden = false; extra.querySelector('.primary').focus(); };
+$('rename').onchange = () => { const to = $(EXTRA[mode].name); if (to.value === $('rename').value) return; to.value = $('rename').value; to.dispatchEvent(new Event('input')); to.dispatchEvent(new Event('change')); $('rename').value = to.value; };
+extra.onclick = (e) => { const b = e.target.closest('button'); if (e.target === extra || b?.dataset.close) closeExtra(); else if (b?.dataset.via) { closeExtra(); $(EXTRA[mode][b.dataset.via]).click(); } };
 $('undo').onclick = () => ed.undo(); $('redo').onclick = () => ed.redo(); $('sym').onclick = () => { ed.symmetry = !ed.symmetry; ed.cache = null; panels(); };
 $('views').onclick = (e) => { const v = { angle: [0.7, 0.42], front: [0, 0.12], side: [Math.PI / 2, 0.12], top: [0, 1.5] }[e.target.dataset.view]; if (v) [orbit.yaw, orbit.pitch] = v; };
 
@@ -204,6 +213,7 @@ let hudT = 0; function hud(dt) {
 // ---------- keys ----------
 addEventListener('keydown', (e) => {
   wake(); const typing = e.target.matches?.('input[type=text],select,textarea'); if (typing) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
+  if (!extra.hidden) { if (e.code === 'Escape') closeExtra(); return; }
   if (bots?.open) { if (e.code === 'Escape') bots.shut(); return; } if (bout?.open) { if (e.code === 'Escape') bout.escape(); return; }
   if (mode === 'arena') { if (e.metaKey || e.ctrlKey) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) { e.preventDefault(); document.activeElement?.blur?.(); } if (arena.bout) { if (e.code === 'Escape') { bout.ask(); return; } } else if (!e.repeat) { if (e.code === 'KeyR') arena.again(); if (e.code === 'KeyT') setSlow(arena.slow < 1 ? 1 : 0.2); if (e.code === 'Escape') { toEditor(); return; } } arena.keys.add(e.code); return; }
   if (mode === 'maker') { mk.key(e); return; }

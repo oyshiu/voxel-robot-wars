@@ -31,9 +31,9 @@ const CSS = `#match{position:fixed;inset:0;z-index:6;display:flex;overflow:auto;
 export function matchView({ picture, mine, arena, bag, pickTeam, toast, on }) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const el = document.createElement('div'); el.id = 'match'; el.hidden = true; el.innerHTML = '<section role="dialog" aria-modal="true" aria-label="Match"></section>'; document.body.append(el);
-  const box = el.firstChild, $ = (s) => el.querySelector(s); let m = null, team = [], ground = 'plain', record = { played: 0, won: 0 }, quit = null, answer = null, chosen = null, clicks = {}, last = null, asking = false, clock = 0, autopilot = false, practice = false, want = null, got = null;
-  try { const o = JSON.parse(localStorage.getItem(STORE)); if (Array.isArray(o?.team)) team = o.team.filter((i) => typeof i === 'string').slice(0, TEAM); if (typeof o?.ground === 'string') ground = o.ground; practice = o?.practice === true; for (const k of ['played', 'won']) if (Number.isInteger(o?.record?.[k])) record[k] = o.record[k]; } catch { /* storage may be blocked */ }
-  const keep = () => { try { localStorage.setItem(STORE, JSON.stringify({ team, ground, record, practice })); } catch { /* storage may be blocked */ } };
+  const box = el.firstChild, $ = (s) => el.querySelector(s); let m = null, team = [], ground = 'plain', record = { played: 0, won: 0 }, quit = null, answer = null, chosen = null, clicks = {}, last = null, asking = false, clock = 0, autopilot = false, practice = false, want = null, got = null, recent = [];
+  try { const o = JSON.parse(localStorage.getItem(STORE)); if (Array.isArray(o?.team)) team = o.team.filter((i) => typeof i === 'string').slice(0, TEAM); if (typeof o?.ground === 'string') ground = o.ground; practice = o?.practice === true; if (Array.isArray(o?.recent)) recent = o.recent.filter((i) => typeof i === 'string').slice(0, TEAM * 2); for (const k of ['played', 'won']) if (Number.isInteger(o?.record?.[k])) record[k] = o.record[k]; } catch { /* storage may be blocked */ }
+  const keep = () => { try { localStorage.setItem(STORE, JSON.stringify({ team, ground, record, practice, recent })); } catch { /* storage may be blocked */ } };
   const find = (id) => mine().find((r) => r.id === id) || roster.find((q) => q.id === id)?.build();
   // what comes up while "Leave this match?" is open waits until that is answered
   const show = (html, does, question = false) => {
@@ -106,7 +106,7 @@ export function matchView({ picture, mine, arena, bag, pickTeam, toast, on }) {
   const list = (s) => `<ol>${s.rounds.map((r, n) => `<li class="${r.winner === YOU ? 'won' : 'lost'}"><span>Round ${n + 1}</span><span>${esc(robotOf(m, YOU, r.robots[YOU]).name)} against ${esc(robotOf(m, FOE, r.robots[FOE]).name)}</span><span>${r.winner === YOU ? 'You won' : 'You lost'}, ${HOW[r.how]}, ${Math.round(r.time)} s</span></li>`).join('')}</ol>`;
   async function begin(bots) {
     const seed = Math.floor(Math.random() * 1e9), g = place(ground); team = bots.map((r) => r.id); keep(); asking = false; want = got = null;
-    m = newMatch([{ name: 'You', robots: bots }, { name: 'Computer', robots: bringTeam(Math.random, g, practice ? {} : { owned: bag.owned, guest: bag.started }) }], { arena: g, seed, practice }); document.body.dataset.match = '1'; on.enter();
+    m = newMatch([{ name: 'You', robots: bots }, { name: 'Computer', robots: bringTeam(Math.random, g, { recent, ...(!practice && { owned: bag.owned, guest: bag.started }) }) }], { arena: g, seed, practice }); recent = [...m.sides[FOE].robots.map((r) => r.id), ...recent].slice(0, TEAM * 2); keep(); document.body.dataset.match = '1'; on.enter();
     const gone = new Promise((ok) => { quit = ok; }), match = m;
     const out = await play(m, [{ choose }, coach(Math.random() * 1e9, () => rest(1.1))], async () => { const v = await fight(); if (m === match && m.left === null) on.screen(); return v; }, { gone, change: (x) => { if (turns(x).length && !turns(x).includes(YOU)) waiting(x); } });
     record.played++; if (out.winner === YOU) record.won++; keep(); const gain = on.finish(out); on.screen(); delete document.body.dataset.match;
