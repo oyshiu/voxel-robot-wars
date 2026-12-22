@@ -4,6 +4,7 @@ import { pointsOf, centre, volume, random } from './geom.js';
 import { jaw, letGo, forget } from './jaws.js';
 import { Traps } from './traps.js';
 import { STEP, HALF } from './space.js';
+import { link, reach, islands, pick, chunksOf } from './links.js';
 
 export { STEP, HALF };
 export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
@@ -100,8 +101,9 @@ export class Sim {
     const self = (g) => !!g && (def.movers.length > 1 || !!def.movers[0].hits?.length);
     const spawn = (...a) => { const p = this.track(new Piece(this, R, ...a)); p.spawn(pos, q); return p; };
     for (const g of [0, ...def.movers.map((m) => m.key)]) R.groups.set(g, spawn(g ? 'moving' : 'body', def.parts.filter((p) => p.group === g), null, g, self(g)));
+    const seats = new Map([...R.groups].map(([g, p]) => [p, link(p.parts, g)]));
     R.main = R.groups.get(0); R.core = R.main.parts.find((p) => p.core);
-    for (const w of def.wheels) { const base = R.groups.get(w.group) || R.main, piece = spawn('wheel', [], w, w.group || 0, self(w.group)); R.wheels.push({ ...w, hp: 1600, base, piece, joint: this.hinge(base, piece, w, v3(1, 0, 0)) }); }
+    for (const w of def.wheels) { const base = R.groups.get(w.group) || R.main, piece = spawn('wheel', [], w, w.group || 0, self(w.group)); R.wheels.push({ ...w, hp: 1600, base, piece, spot: w.track ? null : seats.get(base)(w), joint: this.hinge(base, piece, w, v3(1, 0, 0)) }); }
     for (const m of def.movers) {
       const base = R.groups.get(m.group) || R.main, piece = R.groups.get(m.key), axis = v3(...m.axis), d = { ...m, axis, base, piece, on: false, kick: 0, a: 0, halt: Infinity, gas: 1, hold: null, ahead: -9, stuck: m.stuck || [], joint: this.hinge(base, piece, v3(...m.pivot), axis, m.type === 'slide') }; let far = 0.12;
       for (const p of piece.parts) for (const c of pointsOf(p.poly)) { d.ahead = Math.max(d.ahead, c[2]); const e = sub(v3(...c), v3(...m.pivot)), t = dot(e, axis); far = Math.max(far, Math.sqrt(Math.max(0, dot(e, e) - t * t))); }
@@ -268,7 +270,7 @@ export class Sim {
     if (P.kind === 'loose') return;
     if (part.core) { if (!R.hp) { R.dead = true; this.fx.push({ type: 'dead', robot: R, p: pt }); this.burst(R, l, rel); dirty.add(P); } return; }
     if (J > part.hold || (part.state.length <= part.full / 2 && c.hp <= 0)) { this.tear(P, part, rel); if (R) R.lost++; dirty.add(P); this.fx.push({ type: 'off', p: pt, name: part.name, robot: R }); return; }
-    if (c.hp <= 0 && part.state.length > 1) { part.state.splice(part.state.indexOf(c), 1); this.shed(P, [{ ...part, state: [c] }], rel, true); dirty.add(P); this.fx.push({ type: 'chunk', p: pt }); }
+    if (c.hp <= 0 && part.state.length > 1) { part.state.splice(part.state.indexOf(c), 1); this.shed(P, [{ ...part, state: [c] }], rel, true); this.prune(P, rel); dirty.add(P); this.fx.push({ type: 'chunk', p: pt }); }
   }
   // the core breaks: the side that was hit flies apart and takes along whatever is mounted there
   burst(R, l, rel) {
@@ -276,16 +278,31 @@ export class Sim {
     const goes = (q) => off.has(core.state.reduce((a, b) => (far(b, q) < far(a, q) ? b : a))), mid = (p) => { const [x, y, z] = centre(p.poly); return v3(x, y, z); };
     for (const p of P.parts.filter((q) => q.on === core.key && goes(mid(q)))) if (P.parts.includes(p)) this.tear(P, p, rel);
     for (const w of R.wheels) if (w.joint && w.base === P && goes(w)) { this.unlink(w); this.free(w.piece, null); }
-    core.state = core.state.filter((c) => !off.has(c)); for (const c of off) this.shed(P, [{ ...core, core: false, state: [c] }], rel); this.unjam(R);
+    core.state = core.state.filter((c) => !off.has(c)); for (const c of off) this.shed(P, [{ ...core, core: false, state: [c] }], rel); this.prune(P, rel); this.unjam(R);
   }
   unlink(d) { letGo(this, d); if (d.joint) this.world.removeImpulseJoint(d.joint, true); d.joint = null; }
   // a part comes off together with everything that was mounted on it
   tear(P, part, rel) {
     const R = P.robot, gone = new Set([part.key]), root = part.key.split('/')[0]; if (part.key === root) for (let n = -1; n !== gone.size;) { n = gone.size; for (const p of P.parts) if (gone.has(p.on)) gone.add(p.key); }
-    const list = P.parts.filter((p) => gone.has(p.key)); P.parts = P.parts.filter((p) => !gone.has(p.key)); this.shed(P, list, rel);
+    const list = P.parts.filter((p) => gone.has(p.key)); P.parts = P.parts.filter((p) => !gone.has(p.key)); this.scatter(P, list, rel);
     if (R) for (const d of [...R.movers, ...R.wheels]) if (d.joint && gone.has(d.seat || d.on)) { this.unlink(d); this.free(d.piece, null); }
-    if (R) this.unjam(R);
+    if (R) { this.prune(P, rel); this.unjam(R); }
   }
+  // whatever no longer hangs together with the core, or with the motor or hinge that carries it, falls off
+  prune(P, rel) {
+    const R = P.robot; if (!R) return;
+    const all = chunksOf(P.parts), live = new Set(all); let from = P.parts.filter((p) => p.core || p.vital).flatMap((p) => p.state); if (!from.length) return;
+    if (P === R.main && R.dead) from = islands(from).map((s) => [...s]).reduce((a, b) => (b.length > a.length ? b : a)); // a broken core: its biggest piece stays the robot
+    const held = reach(from, live), wheels = R.wheels.filter((w) => w.joint && w.base === P && w.spot && !held.has(w.spot)); if (held.size === all.length && !wheels.length) return;
+    const list = pick(P.parts, new Set(all.filter((c) => !held.has(c)))), gone = new Set();
+    for (const p of P.parts) { p.state = p.state.filter((c) => held.has(c)); if (!p.state.length) gone.add(p.key); } P.parts = P.parts.filter((p) => p.state.length);
+    this.scatter(P, list, rel, true);
+    for (const d of R.movers) if (d.joint && d.base === P && gone.has(d.seat)) { this.unlink(d); this.free(d.piece, null); }
+    for (const w of [...wheels, ...R.wheels.filter((q) => q.joint && q.base === P && gone.has(q.on))]) if (w.joint) { this.unlink(w); this.free(w.piece, null); }
+    if (gone.size) { const p = list.find((q) => gone.has(q.key)); R.lost++; this.fx.push({ type: 'off', p: P.at(v3(...p.state[0].c)), name: p.name, robot: R }); this.unjam(R); }
+  }
+  // parts that come off at the same time fly apart where nothing connects them. bits: broken-off ends are cleared away after a while
+  scatter(P, parts, rel, bits = false) { for (const s of islands(chunksOf(parts))) { const l = pick(parts, s); this.shed(P, l, rel, bits && l.every((p) => p.state.length < p.full)); } }
   // turns parts into a loose body that keeps moving the way it was
   shed(P, parts, rel, small = false) {
     const n = this.track(new Piece(this, null, 'loose', parts)); n.from = P.robot || P.from; n.small = small; n.spawn(P.body.translation(), P.body.rotation());

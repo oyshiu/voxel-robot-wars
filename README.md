@@ -11,6 +11,7 @@ Browser game about building combat robots from stretchable parts and testing the
   - `roster.js`, `picker.js`: the ready-built robots and the screen for choosing one (`npm run fights -- --roster` fights them)
   - `parts.js`: every part, how parts sit on each other, symmetry, ready-made weapons, example robots, saving
   - `geom.js`, `check.js`: solid shapes and cutting them into chunks; warnings about a robot and which of its moving parts can hit the robot itself
+  - `links.js`: which chunks touch each other. When one breaks, `prune` in `sim.js` lets everything fall off that is no longer connected to the core or to the motor or hinge that carries it
   - A robot is out when its core (the frame) breaks, or after ten seconds without being able to drive. Core health: `coreHealth` in `materials.js`
   - A robot that was thrown, punched or carried also takes core damage when it lands or meets a wall, so lifters, flippers, grabbers and pushers can finish a fight. Limits per throw: `LANDING` in `sim.js`
   - `livery.js`: each robot's colours and pattern (looks only). `view.js` bakes them, worn edges and bolts into one mesh per part
