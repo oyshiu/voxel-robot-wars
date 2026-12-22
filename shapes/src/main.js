@@ -9,7 +9,8 @@ import { dummy } from './dummy.js';
 import { inspect } from './check.js';
 import { Editor } from './editor.js';
 import { Arena } from './arena.js';
-import { geometry, look, material, wheelMesh } from './view.js';
+import { skin, paintMaterial, wheelMesh } from './view.js';
+import { LIVERIES, liveryOf, dress } from './livery.js';
 
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 let mode = 'loading', ed, arena;
@@ -21,7 +22,7 @@ function load() { try { const o = JSON.parse(localStorage.getItem(STORE)); robot
 const saveNow = () => { try { localStorage.setItem(STORE, JSON.stringify({ robots, current, lib, target })); } catch { /* storage may be blocked */ } }; let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }; addEventListener('pagehide', saveNow);
 
 // ---------- renderer ----------
-const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+const canvas = $('c'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.95;
 const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 120), env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 function makeScene(bg, size, fog) { const s = new THREE.Scene(); s.background = new THREE.Color(bg); s.environment = env; s.environmentIntensity = 0.6; if (fog) s.fog = new THREE.Fog(bg, 18, 46); const d = new THREE.DirectionalLight(0xfff4e2, 2.7); d.position.set(-7, 13, 5 * (fog ? -1 : 1)); d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: 40 }); d.shadow.bias = -0.0005; d.shadow.normalBias = 0.012; s.add(d); const r = new THREE.DirectionalLight(0x9fc0ff, 0.8); r.position.set(8, 5, fog ? 10 : -10); s.add(r); return s; }
 const shop = makeScene(0x2b2e33, 2.4), ring = makeScene(0x1b1d20, 11, true);
@@ -39,9 +40,9 @@ function lookShop() { const wide = innerWidth > 700 ? innerWidth : 0, left = wid
 let studio; const shots = new Map();
 function picture(items, key) {
   if (shots.has(key)) return shots.get(key);
-  if (!studio) { const c = document.createElement('canvas'); c.width = c.height = 144; const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.35; const s = new THREE.Scene(), d = new THREE.DirectionalLight(0xffffff, 2.6); d.position.set(3, 6, 4); s.add(d); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; studio = { c, r, s, cam: new THREE.PerspectiveCamera(24, 1, 0.05, 50) }; }
+  if (!studio) { const c = document.createElement('canvas'); c.width = c.height = 144; const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.1; const s = new THREE.Scene(), d = new THREE.DirectionalLight(0xffffff, 2.6); d.position.set(3, 6, 4); s.add(d); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; studio = { c, r, s, cam: new THREE.PerspectiveCamera(24, 1, 0.05, 50) }; }
   const g = new THREE.Group(), T2 = (T) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T.x), new THREE.Vector3(...T.y), new THREE.Vector3(...T.z)).setPosition(...T.t);
-  for (const { item, T0 } of resolve({ items })) { const t = TYPES[item.type], sub = new THREE.Group(); sub.applyMatrix4(T2(T0)); if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? t.color); w.rotation.z = Math.PI / 2; sub.add(w); } else { const S = solidsOf(item, T0); for (const s of [...S.fixed, ...S.plate]) sub.add(new THREE.Mesh(geometry(look(s.poly)), material(s.mat || item.mat, s.mat ? s.color : item.paint ?? s.color ?? t.color))); } g.add(sub); }
+  for (const { item, T0 } of resolve({ items })) { const t = TYPES[item.type], sub = new THREE.Group(); sub.applyMatrix4(T2(T0)); if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? t.color); w.rotation.z = Math.PI / 2; sub.add(w); } else { const S = solidsOf(item, T0); for (const s of [...S.fixed, ...S.plate]) sub.add(new THREE.Mesh(skin(s.poly, s.mat || item.mat, s.mat ? s.color : item.paint ?? s.color ?? t.color), paintMaterial(s.mat || item.mat))); } g.add(sub); }
   const { c, r, s, cam } = studio; s.add(g); const b = new THREE.Box3().setFromObject(g), m = b.getCenter(new THREE.Vector3()), R = b.getSize(new THREE.Vector3()).length() / 2; cam.position.set(m.x + R * 2.7, m.y + R * 2.2, m.z + R * 3.3); cam.lookAt(m); r.render(s, cam); s.remove(g); const u = c.toDataURL(); shots.set(key, u); return u;
 }
 
@@ -82,6 +83,7 @@ function detail(i) {
   if (i.type === 'motor') h += slider('speed', 'Speed', i.speed, [0, 20, 100, 10], `${i.speed}%`) + `<div class="f"><span>Spins</span>${seg('rev', [[0, 'Left'], [1, 'Right']], +i.rev)}</div>`;
   if (i.type === 'hinge') h += slider('max', 'Swing', i.max, [0, 20, 180, 5], `${i.max}°`);
   if (i.type === 'frame') h += `<p class="dim">This is the core. It takes ${(coreHealth(i.mat, solidsOf(i, I.T0).fixed.reduce((a, s) => a + volume(s.poly), 0)) / 1000).toFixed(1)} kJ of hits before the robot is out.</p>`;
+  if (i.type === 'frame') { const css = (c) => `#${c.toString(16).padStart(6, '0')}`, now = liveryOf(robots[current]); h += `<p class="dim">Robot colours</p><div class="liveries" role="group" aria-label="Robot colours">${LIVERIES.map((l, n) => `<button data-livery="${n}" class="${l.main === now.main && l.trim === now.trim ? 'on' : ''}" title="${l.name}" aria-label="${l.name}" style="background:linear-gradient(135deg,${css(l.main)} 62%,${css(l.trim)} 62%)"></button>`).join('')}</div>`; }
   if (P) h += `<div class="power"><div><b>${(P.energy / 1000).toFixed(1)} kJ</b><span>hit energy</span></div><div><b>${P.time.toFixed(1)} s</b><span>to spin up</span></div><div><b>${P.tip.toFixed(0)} m/s</b><span>tip speed</span></div></div>`;
   if (!t.mass && i.type !== 'wheel') h += `<div class="mats">${Object.entries(MATERIALS).map(([k, M]) => `<button data-mat="${k}" class="${k === i.mat ? 'on' : ''}"><b>${M.name}</b><small>Weight<i><u style="width:${(M.density / 420) * 100}%"></u></i>Strength<i><u style="width:${Math.sqrt(M.tough / 1500) * 100}%"></u></i></small></button>`).join('')}</div>`;
   if (i.type !== 'motor' && i.type !== 'hinge') h += `<div class="paints" role="group" aria-label="Colour">${PAINTS.map((c, n) => `<button data-paint="${n}" class="${c === (i.paint ?? null) ? 'on' : ''}" aria-label="${c === null ? 'Plain' : `Colour ${n}`}" style="background:${c === null ? 'linear-gradient(135deg,#d9dce0 50%,#59606b 50%)' : `#${c.toString(16).padStart(6, '0')}`}"></button>`).join('')}</div>`;
@@ -99,6 +101,7 @@ $('detail').addEventListener('input', (e) => {
 $('detail').addEventListener('change', (e) => { if (live && e.target.type === 'range') { const at = [...e.target.attributes].find((q) => q.name.startsWith('data-')), held = document.activeElement === e.target; ed.push(live); live = false; ed.refresh(); if (held) $('detail').querySelector(`[${at.name}="${at.value}"]`)?.focus(); } });
 $('detail').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, i = ed.selected;
+  if (d.livery) { const { main, trim, pattern } = LIVERIES[d.livery]; robots[current].livery = { main, trim, pattern }; ed.draw(); panels(); return; }
   if (d.mat) ed.tweak((q) => { q.mat = d.mat; }); else if (d.paint) ed.tweak((q) => { q.paint = PAINTS[d.paint]; }); else if (d.key) ed.tweak((q) => { q.key = d.key; }); else if (d.rev) ed.tweak((q) => { q.rev = d.rev === '1'; }); else if (d.teeth) ed.tweak((q) => { q.p.teeth = +d.teeth; }); else if (d.copies) ed.tweak((q) => { q.copies = +d.copies; });
   else if (d.do === 'floor') ed.tweak((q) => { q.floor = !q.floor; }); else if (d.do === 'mirror') ed.tweak((q) => { q.mirror = q.mirror ? null : true; }); else if (d.do === 'play') ed.play(); else if (d.do === 'remove') ed.remove();
   else if (d.do === 'copy') ed.pick({ list: ed.copyOf(), id: 'copy' }); else if (d.do === 'save') { const list = stamp(ed.copyOf()), n = TYPES[i.type].name; lib.push({ id: uid(), name: `${n} ${lib.filter((l) => l.name.startsWith(n)).length + 1}`, list }); palette(); panels(); toast('Saved. You will find it under My parts.'); }
@@ -130,9 +133,9 @@ $('views').onclick = (e) => { const v = { angle: [0.7, 0.42], front: [0, 0.12], 
 
 // ---------- arena ----------
 function toArena() {
-  const c = inspect(robots[current]); saveNow(); ed.cancel(); mode = document.body.dataset.mode = 'arena'; camera.clearViewOffset(); arena.keys.clear(); foes(); arena.start(toDef(robots[current], 0xe7b416, c.movers), foeDef()); keysHelp(); sliders(); for (const n of c.notes.slice(0, 1)) toast(n); document.activeElement?.blur?.();
+  const c = inspect(robots[current]); saveNow(); ed.cancel(); mode = document.body.dataset.mode = 'arena'; camera.clearViewOffset(); arena.keys.clear(); foes(); arena.start(dress(toDef(robots[current], 0xe7b416, c.movers), robots[current]), foeDef()); keysHelp(); sliders(); for (const n of c.notes.slice(0, 1)) toast(n); document.activeElement?.blur?.();
 }
-const foeDef = () => { const r = robots.find((q) => q.id === target); return r ? toDef(r, 0x39b8ff, inspect(r).movers) : dummy(); };
+const foeDef = () => { const r = robots.find((q) => q.id === target); return r ? dress(toDef(r, 0x39b8ff, inspect(r).movers), r) : dummy(); };
 const foes = () => { $('foe').innerHTML = `<option value="dummy">Crash dummy</option>${robots.map((r) => `<option value="${esc(r.id)}"${r.id === target ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}`; };
 function toEditor() { arena.stop(); mode = document.body.dataset.mode = 'editor'; $('toast').hidden = true; ed.refresh(); }
 function keysHelp() { const M = arena.me.movers, use = new Map(); for (const d of M) { if (!use.has(d.bind)) use.set(d.bind, new Set()); use.get(d.bind).add(d.type === 'motor' ? 'Spin on or off' : 'Swing'); } const list = [['W A S D', 'Drive'], ...[...use].map(([k, s]) => [KEYS[k], [...s].join(' + ')])]; if (M.some((d) => d.type === 'hinge')) list.push(['F', 'Hold to lift']); list.push(['X', 'Roll back over'], ['T', 'Slow motion'], ['R', 'Restart']); $('keys').innerHTML = list.map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join(''); }

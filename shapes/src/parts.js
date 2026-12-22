@@ -3,6 +3,7 @@
 // Local space of an item: y points out of the surface it sits on, z is "forward" (or up on a wall), x is sideways.
 import { prism, box, cone, place, slab, outward, bevel, shatter, volume, normalOf, compose, apply, turnVec, invert, turnX, turnY, move, MIRROR, mirrored, transform } from './geom.js';
 import { MATERIALS } from './materials.js';
+import { cleanLivery } from './livery.js';
 
 export const LIMIT = 200;
 export const PAINTS = [null, 0xe7b416, 0xe0532f, 0x2f7fe0, 0x3a9c5f, 0xd9dce0, 0x8a55c8, 0x33373e];
@@ -192,7 +193,7 @@ export function print(r) { const n = new Map(r.items.map((i, k) => [i.id, k])), 
 export function restore(o) { // reads a saved robot and drops anything it does not know
   if (!o || !Array.isArray(o.items) || o.items[0]?.type !== 'frame') return null;
   const ids = new Set(), items = []; for (const i of o.items) if (TYPES[i.type] && MATERIALS[i.mat] && (!items.length || ids.has(i.on))) { ids.add(i.id); items.push(make(i.type, i)); }
-  return { v: 1, id: String(o.id), name: String(o.name).slice(0, 24), items };
+  return { v: 1, id: String(o.id), name: String(o.name).slice(0, 24), items, ...(cleanLivery(o.livery) && { livery: cleanLivery(o.livery) }) };
 }
 
 // ---------- the version the physics uses ----------

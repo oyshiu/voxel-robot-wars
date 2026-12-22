@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { TYPES, partMass, resolve, solidsOf, faceFrame, stance, get, family, make, stamp, weaponFor, setParam, removeItem, cut, isMover } from './parts.js';
 import { apply, turnVec, invert, compose, turnY, turnX, move, normalOf } from './geom.js';
 import { inspect } from './check.js';
-import { geometry, look, outline, material, wheelMesh } from './view.js';
+import { geometry, look, outline, skin, paintMaterial, wheelMesh } from './view.js';
+import { liveryOf, colourOf, patternOf } from './livery.js';
 
 const V = THREE.Vector3, ORANGE = 0xff7a1a, BLUE = 0x2ea8ff, DEG = 180 / Math.PI;
 const matrix = (T) => new THREE.Matrix4().makeBasis(new V(...T.x), new V(...T.y), new V(...T.z)).setPosition(...T.t);
@@ -33,13 +34,14 @@ export class Editor {
   draw(extra = null) {
     const r = extra ? { ...this.robot, items: [...this.robot.items, ...extra] } : this.robot, ghosts = new Set((extra || []).map((i) => i.id)); this.list = resolve(r);
     this.body.clear(); this.meshes = []; this.extra = extra;
+    const livery = liveryOf(this.robot);
     for (const I of this.list) {
       const { item, T } = I, t = TYPES[item.type], g = ghosts.has(item.id), sel = item.id === this.sel;
       const add = (o, info) => { o.matrixAutoUpdate = false; o.matrix.copy(matrix(T)); o.userData = { I, ghost: g, ...info }; this.body.add(o); if (o.isMesh || o.isGroup) this.meshes.push(o); };
-      if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? t.color); w.rotation.z = Math.PI / 2; if (g) w.traverse((o) => { if (o.isMesh) o.material = this.ghost; }); w.updateMatrix(); const outer = new THREE.Group(); outer.add(w); add(outer, { s: 0 }); if (sel) outer.add(new THREE.LineSegments(outline(solidWheel(item.p)), this.line)); continue; }
+      if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? livery.trim); w.rotation.z = Math.PI / 2; if (g) w.traverse((o) => { if (o.isMesh) o.material = this.ghost; }); w.updateMatrix(); const outer = new THREE.Group(); outer.add(w); add(outer, { s: 0 }); if (sel) outer.add(new THREE.LineSegments(outline(solidWheel(item.p)), this.line)); continue; }
       const S = solidsOf(item, I.T0);
-      S.fixed.forEach((s, i) => { const o = new THREE.Mesh(geometry(look(s.poly)), g ? this.ghost : material(s.mat || item.mat, s.mat ? s.color : item.paint ?? s.color ?? t.color)); o.castShadow = o.receiveShadow = true; add(o, { s: i }); if (sel) add(new THREE.LineSegments(outline(s.poly), this.line), {}); });
-      S.plate.forEach((s, i) => { const o = new THREE.Mesh(geometry(look(s.poly)), g ? this.ghost : material('steel', s.color)); o.castShadow = o.receiveShadow = true; add(o, { s: i, plate: true }); });
+      S.fixed.forEach((s, i) => { const mat = s.mat || item.mat, o = new THREE.Mesh(g ? geometry(look(s.poly)) : skin(s.poly, mat, colourOf(livery, item, s, t.color), { trim: livery.trim, pattern: patternOf(livery, item) }), g ? this.ghost : paintMaterial(mat)); o.castShadow = o.receiveShadow = true; add(o, { s: i }); if (sel) add(new THREE.LineSegments(outline(s.poly), this.line), {}); });
+      S.plate.forEach((s, i) => { const o = new THREE.Mesh(g ? geometry(look(s.poly)) : skin(s.poly, 'steel', livery.trim), g ? this.ghost : paintMaterial('steel')); o.castShadow = o.receiveShadow = true; add(o, { s: i, plate: true }); });
     }
     if (this.checked?.balance) { this.dot.visible = !this.motion; this.dot.position.set(this.checked.balance[0], 0.5, this.checked.balance[1]); const f = this.list[0]; this.dot.position.y = f.T.t[1] + f.item.p.h * 0.5; } else this.dot.visible = false;
     this.drawGizmo();
