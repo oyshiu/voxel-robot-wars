@@ -7,6 +7,7 @@ export const STEP = 1 / 120, HALF = 9;
 export const TUNE = { gravity: 1.6, power: 1, dummy: 1, damage: 1 };
 const G_ENV = 1, G_LOOSE = 2, G_BIT = 4;
 export const COUNT = 10; // seconds a robot may lie there without being able to drive
+const RISE = 5.5, TUMBLE = 12; // a robot thrown up faster (m/s) or spinning faster (rad/s) than this is slowed down
 const AHEAD = 0.3; // metres the physics looks ahead of fast things, more than a blade tip moves in one step, so weapons stop at the surface instead of inside
 const ROLL = 5; // how hard a robot can push itself off its back: enough for one that lies on something tall or round, not for a flat one
 // Damage help, tuned with test fights between the example robots so that no kind of weapon wins almost every time
@@ -182,11 +183,17 @@ export class Sim {
       if (quick !== !!d.quick) { d.quick = quick; d.piece.body.enableCcd(!quick); d.piece.body.setSoftCcdPrediction(quick ? AHEAD : 0); }
     }
     this.world.step(this.queue, this.hooks);
+    for (const R of this.robots) this.settle(R);
     const hits = []; this.queue.drainContactForceEvents((e) => hits.push([e.collider1(), e.collider2(), e.totalForceMagnitude() * STEP]));
     const dirty = new Set(); for (const h of hits) this.impact(h, dirty);
     this.tidy(dirty);
     for (const p of [...this.pieces]) { p.snap(); if (!p.robot) p.age += STEP; if ((p.p1.y < -5 || (p.small && p.age > 9)) && p !== p.robot?.main) this.drop(p); }
     const loose = [...this.pieces].filter((p) => p.small); for (const p of loose.slice(0, Math.max(0, loose.length - 60))) this.drop(p);
+  }
+  // help: a big hit still throws a robot over, but not up to the roof or into a blur. Not for weapons: a hammer has to rise that fast
+  settle(R) {
+    for (const p of R.pieces) if (p.kind !== 'moving') { const v = p.body.linvel(); if (v.y > RISE) p.body.setLinvel(v3(v.x, RISE + (v.y - RISE) * 0.5, v.z), true); }
+    const w = R.main.body.angvel(), n = len(w); if (n > TUMBLE && !R.pace) R.main.body.setAngvel(mul(w, (TUMBLE + (n - TUMBLE) * 0.8) / n), true);
   }
   tidy(dirty) { for (const p of dirty) if (!p.gone) { if (p.parts.length || p.wheel) p.rebuild(); else if (p !== p.robot?.main) this.drop(p); } }
   impact([h1, h2, J], dirty) {
