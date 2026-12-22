@@ -19,9 +19,9 @@ import { examples, frameRobot, weaponFor, attach, toDef, WEAPONS, TOP } from '..
 export const plain = () => Object.entries(WEAPONS).map(([k, w]) => { const r = frameRobot('low', w.name), at = { s: 0, f: TOP, u: w.spot?.[0] ?? 0, v: w.spot?.[1] ?? 0 }; attach(r, weaponFor(r, k, at), r.items[0].id, at); return r; });
 const def = (r) => toDef(r, 0, inspect(r).movers);
 
-// one fight; share = 1 won, 0 lost, in between by who is ahead when the time is up
+// one fight from opposite sides of the arena, so slow weapons get up to speed; share = 1 won, 0 lost, in between by who is ahead when the time is up
 export function fight(a, b, n = 0, time = 60) {
-  const s = new Sim(RAPIER, {}, n + 1), A = s.addRobot(def(a), { x: ((n % 3) - 1) * 0.4, y: 0.01, z: -2.5 }, n * 0.35), B = s.addRobot(def(b), { x: 0, y: 0.01, z: 1 }, Math.PI + (n % 2 ? 0.2 : -0.12) * n); let end = null;
+  const s = new Sim(RAPIER, {}, n + 1), A = s.addRobot(def(a), { x: ((n % 3) - 1) * 0.4, y: 0.01, z: -6 }, n * 0.35), B = s.addRobot(def(b), { x: 0, y: 0.01, z: 6 }, Math.PI + (n % 2 ? 0.2 : -0.12) * n); let end = null;
   while (!end && s.time < time) { pilot(s, A, B, { phase: n }); pilot(s, B, A, { phase: n * 1.7 + 1 }); s.step(); end = s.takeFx().find((e) => e.type === 'dead'); }
   const gap = A.health - B.health, out = { share: end ? +(end.robot === B) : Math.abs(gap) < 0.05 ? 0.5 : gap > 0 ? 0.75 : 0.25, time: s.time, how: !end ? 'time' : end.counted ? 'counted' : 'broke' }; s.destroy(); return out;
 }

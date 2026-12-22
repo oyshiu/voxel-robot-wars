@@ -1,5 +1,6 @@
 // Drives a robot by itself: comes at the other robot, uses each of its weapons the way it is meant to be used, and gets back up after a flip.
 import { STEP } from './sim.js';
+const PATIENCE = 2; // seconds a robot backs off with a slow weapon before it attacks anyway
 const turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const jaws = (q) => q.act === 'grab' || q.act === 'crush';
 // fights: false = stands still for practice and always gets up again. phase: makes two pilots back off at different moments
@@ -10,7 +11,9 @@ export function pilot(sim, F, M, { fights = true, phase = 0 } = {}) {
   if (!fights || F.dead) { I.f = I.t = 0; return; }
   const p = B.translation(), m = M.main.body.translation(), dx = m.x - p.x, dz = m.z - p.z, d = turnBy(Math.atan2(dx, dz) - Math.atan2(2 * (r.x * r.z + r.w * r.y), 1 - 2 * (r.x * r.x + r.y * r.y)));
   I.t = Math.max(-0.7, Math.min(0.7, d * 2)); I.f = Math.abs(d) < 0.6 ? (Math.sin(t * 1.8 + phase) > -0.4 ? 0.8 : -0.8) : 0;
-  const gap = Math.hypot(dx, dz), held = F.movers.some((q) => q.joint && q.hold), holds = F.movers.some((q) => q.joint && q.act === 'grab'), off = Math.abs(d);
+  const gap = Math.hypot(dx, dz), slow = F.movers.some((q) => q.type === 'motor' && q.joint && !q.jammed && sim.rate(q) < sim.top(q) * 0.45);
+  F.wait = slow ? (F.wait || 0) + STEP : 0; if (I.f && slow && gap < 4 && F.wait < PATIENCE) I.f = -0.8; // a spinner that was stopped keeps clear until it is up to speed again
+  const held = F.movers.some((q) => q.joint && q.hold), holds = F.movers.some((q) => q.joint && q.act === 'grab'), off = Math.abs(d);
   const ready = (q) => {
     if (jaws(q)) { if (!q.hold && !q.tired && off < 0.45 && gap < q.ahead + 0.35 && t > (q.shut || 0) + 0.6) q.shut = t + 0.7; return !!q.hold || t < (q.shut || 0); } // snaps shut, holds on if it caught something, else opens and tries again
     if (q.type === 'slide') return gap < q.ahead + q.reach * 0.6 + 0.4 && off < 0.4 && t % 0.2 < 0.1; // punches just before it touches
