@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Lifter Test</title>
+<meta name="claude:search" content="A small browser test for a robot combat game with real physics. Drive a low-poly robot with a thin wedge nose under a crash dummy, then lift it slowly or flip it into the air. Sliders change the nose shape, flip power, dummy weight and gravity, and parts dent, crack and tear off. Dark arena with grey robots and yellow and blue accents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f0f1f3;--dim:#a9afb9;--y:#e7b416;--p:#1c1e22e6;--b:#2c3036;--l:#41464f}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1d20;color:var(--ink);font:500 15px/1.35 "Chakra Petch",system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;background:var(--b);border:1px solid var(--l);border-radius:6px;min-height:38px;padding:4px 12px;cursor:pointer}button:hover{background:#383d45}button.on{background:#4a3d12;border-color:var(--y)}
+:focus-visible{outline:2px solid var(--y);outline-offset:1px}
+.ui{position:fixed;z-index:2}body[data-mode=loading] .ui{display:none}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;padding:20px}body:not([data-mode=loading]) #loading{display:none}
+/* the bar stays slightly see-through: Chromium can clip the canvas under a fully opaque full-width bar */
+#top{inset:0 0 auto;display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;background:#1c1e22f5}
+#score{left:10px;top:64px;width:220px;background:var(--p);border-radius:8px;padding:10px 12px;display:grid;gap:8px}
+.row{display:flex;justify-content:space-between;font-weight:600}.bar{height:7px;background:#0e0f11;border-radius:4px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--y)}.foe .bar i{background:#39b8ff}
+dl{margin:2px 0 0;display:grid;grid-template-columns:1fr auto;gap:2px 10px}dt{color:var(--dim)}dd{margin:0;font-weight:700;text-align:right}
+#panel{right:10px;top:64px;width:230px;background:var(--p);border-radius:8px;padding:8px 12px}#panel summary{cursor:pointer;font-weight:700;min-height:26px}
+#sliders{display:grid;gap:4px;margin:4px 0 8px}#sliders label{display:grid;grid-template-columns:1fr auto;color:var(--dim)}#sliders output{color:var(--ink)}#sliders input{grid-column:1/-1;accent-color:var(--y);width:100%;margin:0;height:24px}
+#keys{left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px 16px;text-shadow:0 1px 3px #000;pointer-events:none}
+kbd{font:inherit;font-size:13px;background:#121316;border:1px solid var(--l);border-radius:4px;padding:0 5px;margin-right:6px}
+#toast{left:50%;top:70px;transform:translateX(-50%);background:var(--y);color:#16140c;font-weight:600;border-radius:8px;padding:8px 16px;max-width:90vw;z-index:4}
+#pads{display:none;left:10px;right:10px;bottom:14px;justify-content:space-between;align-items:end;user-select:none;-webkit-user-select:none;pointer-events:none}#pads button{min-width:58px;min-height:58px;background:#2c3036cc;touch-action:none;pointer-events:auto}#pads div{display:grid;grid-template-columns:repeat(3,58px);gap:6px}#pads .r{grid-template-columns:repeat(2,72px)}
+@media(pointer:coarse){#pads{display:flex}#keys{display:none}}
+@media(max-width:700px){#score{width:150px;font-size:13px;top:104px}#panel{width:170px;top:104px;font-size:13px}#keys{font-size:13px}#toast{top:auto;bottom:160px;width:max-content}}
+</style>
+</head>
+<body data-mode="loading">
+<canvas id="c"></canvas><div id="loading">Setting up the arena…</div>
+<header id="top" class="ui"><button id="again">Restart</button><button id="mode">Dummy stands still</button><button id="slow">Normal speed</button><button id="mute">Sound on</button></header>
+<section id="score" class="ui" aria-label="Score">
+  <div><div class="row"><span>You</span><span id="mePct"></span></div><div class="bar"><i id="meBar"></i></div></div>
+  <div class="foe"><div class="row"><span>Dummy</span><span id="foePct"></span></div><div class="bar"><i id="foeBar"></i></div></div>
+  <dl><dt>Flips</dt><dd id="flips"></dd><dt>Highest throw</dt><dd id="air"></dd><dt>Hardest hit</dt><dd id="hit"></dd></dl>
+</section>
+<section id="panel" class="ui"><details open><summary>Shape and power</summary><div id="sliders"></div><button id="reset">Reset sliders</button></details></section>
+<div id="toast" class="ui" role="status" hidden></div>
+<div id="keys" class="ui"><span><kbd>W A S D</kbd>Drive</span><span><kbd>Space</kbd>Flip</span><span><kbd>F</kbd>Hold to lift</span><span><kbd>X</kbd>Roll back over</span><span><kbd>T</kbd>Slow motion</span><span><kbd>R</kbd>Restart</span></div>
+<div id="pads" class="ui"><div><span></span><button data-hold="KeyW" aria-label="Forward">▲</button><span></span><button data-hold="KeyA" aria-label="Left">◀</button><button data-hold="KeyS" aria-label="Back">▼</button><button data-hold="KeyD" aria-label="Right">▶</button></div><div class="r"><button data-hold="KeyF">Lift</button><button data-hold="Space">Flip</button><button data-hold="KeyX">Roll</button></div></div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

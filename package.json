@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "build:v0": "node build.mjs v0",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:shapes": "node build.mjs shapes"
   },
   "keywords": [],
   "author": "",
