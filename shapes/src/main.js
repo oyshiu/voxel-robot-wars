@@ -11,12 +11,14 @@ import { Editor } from './editor.js';
 import { pack, unpack } from './share.js';
 import { Arena } from './arena.js';
 import { picker } from './picker.js';
+import { maker, shelf, loadShelf, saveShelf, choices } from './maker.js';
+import { trapPicture } from './trapview.js';
 import { stock } from './roster.js';
 import { skin, paintMaterial, wheelMesh, trackMesh } from './view.js';
 import { LIVERIES, liveryOf, dress, colourOf, patternOf } from './livery.js';
 
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-let mode = 'loading', ed, arena, bots;
+let mode = 'loading', ed, arena, bots, mk;
 
 // ---------- saving ----------
 const STORE = 'vrw-shapes'; let robots = [], current = 0, lib = [], target = 'dummy', seen = false;
@@ -41,22 +43,25 @@ function lookShop() { const wide = innerWidth > 700 ? innerWidth : 0, left = wid
 
 // ---------- pictures for the buttons ----------
 let studio; const shots = new Map();
+function shoot(g, key) {
+  if (!studio) { const c = document.createElement('canvas'); c.width = c.height = 144; const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.1; const s = new THREE.Scene(), d = new THREE.DirectionalLight(0xffffff, 2.6); d.position.set(3, 6, 4); s.add(d); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; studio = { c, r, s, cam: new THREE.PerspectiveCamera(24, 1, 0.05, 50) }; }
+  const { c, r, s, cam } = studio; s.add(g); const b = new THREE.Box3().setFromObject(g), m = b.getCenter(new THREE.Vector3()), R = b.getSize(new THREE.Vector3()).length() / 2; cam.position.set(m.x + R * 2.7, m.y + R * 2.2, m.z + R * 3.3); cam.lookAt(m); r.render(s, cam); s.remove(g); const u = c.toDataURL(); shots.set(key, u); return u;
+}
 function picture(items, key, livery) {
   if (shots.has(key)) return shots.get(key);
-  if (!studio) { const c = document.createElement('canvas'); c.width = c.height = 144; const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.1; const s = new THREE.Scene(), d = new THREE.DirectionalLight(0xffffff, 2.6); d.position.set(3, 6, 4); s.add(d); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; studio = { c, r, s, cam: new THREE.PerspectiveCamera(24, 1, 0.05, 50) }; }
   const g = new THREE.Group(), T2 = (T) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T.x), new THREE.Vector3(...T.y), new THREE.Vector3(...T.z)).setPosition(...T.t);
   for (const { item, T0 } of resolve({ items })) { const t = TYPES[item.type], sub = new THREE.Group(); sub.applyMatrix4(T2(T0)); if (item.type === 'wheel') { const w = wheelMesh({ ...item.p, x: 0, y: item.p.w / 2 + 0.015, z: 0 }, item.paint ?? livery?.trim ?? t.color); w.rotation.z = Math.PI / 2; sub.add(w); } else { const S = solidsOf(item, T0); for (const s of [...S.fixed, ...S.plate]) sub.add(new THREE.Mesh(skin(s.poly, s.mat || item.mat, livery ? (S.plate.includes(s) ? livery.trim : colourOf(livery, item, s, t.color)) : s.mat ? s.color : item.paint ?? s.color ?? t.color, livery ? { trim: livery.trim, pattern: patternOf(livery, item) } : {}), paintMaterial(s.mat || item.mat))); if (item.type === 'track') sub.add(trackMesh(item.p, item.paint ?? livery?.trim ?? 0xe7b416)); } g.add(sub); }
-  const { c, r, s, cam } = studio; s.add(g); const b = new THREE.Box3().setFromObject(g), m = b.getCenter(new THREE.Vector3()), R = b.getSize(new THREE.Vector3()).length() / 2; cam.position.set(m.x + R * 2.7, m.y + R * 2.2, m.z + R * 3.3); cam.lookAt(m); r.render(s, cam); s.remove(g); const u = c.toDataURL(); shots.set(key, u); return u;
+  return shoot(g, key);
 }
 
 // ---------- sound ----------
 let ac = null, hum = null, muted = false, lastS = 0;
 const wake = () => { try { if (!ac) { ac = new AudioContext(); const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 480; g.gain.value = 0; o.connect(f).connect(g).connect(ac.destination); o.start(); hum = { o, g }; } ac.resume?.().catch(() => {}); } catch { /* no sound here */ } };
 function sound(e) {
-  if (!ac || muted || ac.state !== 'running' || e.type === 'flip') return; const t = ac.currentTime, big = e.type === 'dead' || e.type === 'off'; if (!big && t - lastS < 0.04) return; lastS = t;
+  if (!ac || muted || ac.state !== 'running' || e.type === 'flip' || (e.type === 'trap' && e.state === 'warn')) return; const t = ac.currentTime, big = e.type === 'dead' || e.type === 'off'; if (!big && t - lastS < 0.04) return; lastS = t;
   const v = big ? 0.28 : Math.min(0.28, 0.03 + (e.e || 150) / 7000), L = big ? 0.5 : 0.17, n = ac.createBuffer(1, ac.sampleRate * L, ac.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = n; f.type = 'lowpass'; f.frequency.value = e.soft ? 500 : big ? 900 : 2800; g.gain.value = v; s.connect(f).connect(g).connect(ac.destination); s.start();
-  if (e.soft) return; const o = ac.createOscillator(), h = ac.createGain(); o.type = 'square'; o.frequency.setValueAtTime(big ? 120 : 200 + Math.random() * 160, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.2); h.gain.setValueAtTime(v * 0.22, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(h).connect(ac.destination); o.start(); o.stop(t + 0.25);
+  if (e.soft || e.kind === 'flames') return; const o = ac.createOscillator(), h = ac.createGain(); o.type = 'square'; o.frequency.setValueAtTime(big ? 120 : 200 + Math.random() * 160, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.2); h.gain.setValueAtTime(v * 0.22, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(h).connect(ac.destination); o.start(); o.stop(t + 0.25);
 }
 
 // ---------- editor panels ----------
@@ -116,16 +121,17 @@ $('detail').addEventListener('click', (e) => {
 let press = null, carry = null;
 $('left').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; e.preventDefault(); b.focus(); const k = b.dataset.kind, same = kindKey(ed.placing) === k; if (same) ed.cancel(); else { ed.pick(fromKind(k)); carry = { x: e.clientX, y: e.clientY }; if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); } });
 $('left').addEventListener('click', (e) => { const f = e.target.closest('[data-forget]'); if (f) { lib = lib.filter((l) => l.id !== f.dataset.forget); palette(); save(); return; } const b = e.target.closest('[data-kind]'); if (b && e.detail === 0) ed.pick(fromKind(b.dataset.kind)); });
-canvas.addEventListener('pointerdown', (e) => { if (mode === 'loading') return; wake(); document.activeElement?.blur?.(); canvas.setPointerCapture(e.pointerId); press = { x: e.clientX, y: e.clientY }; if (mode === 'arena') return; ed.aim(e); if (e.button === 0 && !e.altKey) press.used = ed.down() ; press.empty = !press.used && !ed.hit(); });
+canvas.addEventListener('pointerdown', (e) => { if (mode === 'loading') return; wake(); document.activeElement?.blur?.(); canvas.setPointerCapture(e.pointerId); if (mode === 'maker') { mk.down(e); return; } press = { x: e.clientX, y: e.clientY }; if (mode === 'arena') return; ed.aim(e); if (e.button === 0 && !e.altKey) press.used = ed.down() ; press.empty = !press.used && !ed.hit(); });
 addEventListener('pointermove', (e) => {
   if (mode === 'arena') { if (press) { arena.yaw -= (e.clientX - press.x) * 0.006; arena.pitch = Math.max(0.08, Math.min(1.35, arena.pitch + (e.clientY - press.y) * 0.005)); press = { x: e.clientX, y: e.clientY }; } return; }
-  if (mode !== 'editor') return; ed.aim(e); if (press && !press.used) { const dx = e.clientX - press.x, dy = e.clientY - press.y; if (Math.hypot(dx, dy) > 3) press.moved = true; orbit.yaw -= dx * 0.007; orbit.pitch = Math.max(-0.1, Math.min(1.5, orbit.pitch + dy * 0.006)); press.x = e.clientX; press.y = e.clientY; return; }
+  if (mode === 'maker') { mk.move(e); return; } if (mode !== 'editor') return; ed.aim(e); if (press && !press.used) { const dx = e.clientX - press.x, dy = e.clientY - press.y; if (Math.hypot(dx, dy) > 3) press.moved = true; orbit.yaw -= dx * 0.007; orbit.pitch = Math.max(-0.1, Math.min(1.5, orbit.pitch + dy * 0.006)); press.x = e.clientX; press.y = e.clientY; return; }
   if (e.target === canvas || carry || press) ed.move(); else ed.mouse = null; const tip = $('tip'); tip.hidden = !ed.info; if (ed.info) { tip.textContent = ed.info; tip.style.transform = `translate(${Math.min(innerWidth - 150, e.clientX + 16)}px,${e.clientY + 14}px)`; }
 });
 addEventListener('pointerup', (e) => {
+  if (mode === 'maker') { mk.up(e); return; }
   if (mode === 'editor') { if (carry) { const far = Math.hypot(e.clientX - carry.x, e.clientY - carry.y) > 12; if (far && document.elementFromPoint(e.clientX, e.clientY) === canvas) { ed.aim(e); ed.hoverPlace(); if (!ed.place()) toast('Drop it on your robot.'); } } if (press?.used) ed.up(); else if (press?.empty && !press.moved && !ed.placing) ed.select(null); $('tip').hidden = true; } press = carry = null;
 });
-canvas.addEventListener('wheel', (e) => { if (mode !== 'editor') return; e.preventDefault(); orbit.dist = Math.max(1.6, Math.min(8, orbit.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => { if (mode === 'maker') { e.preventDefault(); mk.wheel(e); return; } if (mode !== 'editor') return; e.preventDefault(); orbit.dist = Math.max(1.6, Math.min(8, orbit.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false }); canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------- buttons ----------
 const go = (n) => { current = n; ed.set(robots[current]); };
@@ -149,12 +155,17 @@ $('views').onclick = (e) => { const v = { angle: [0.7, 0.42], front: [0, 0.12], 
 
 // ---------- arena ----------
 function toArena(own = robots[current]) {
-  const c = inspect(own); saveNow(); ed.cancel(); mode = document.body.dataset.mode = 'arena'; camera.clearViewOffset(); arena.keys.clear(); foes(); arena.start(dress(toDef(own, 0xe7b416, c.movers), own), foeDef()); keysHelp(); sliders(); for (const n of c.notes.slice(0, 1)) toast(n); document.activeElement?.blur?.();
+  arena.own = own;  const c = inspect(own); saveNow(); ed.cancel(); mode = document.body.dataset.mode = 'arena'; camera.clearViewOffset(); arena.keys.clear(); foes(); grounds(); arena.start(dress(toDef(own, 0xe7b416, c.movers), own), foeDef()); keysHelp(); sliders(); for (const n of c.notes.slice(0, 1)) toast(n); document.activeElement?.blur?.();
 }
 const foeRobot = () => robots.find((q) => q.id === target) || stock(target);
 const foeDef = () => { const r = foeRobot(); return r ? dress(toDef(r, 0x39b8ff, inspect(r).movers), r) : dummy(); };
 const foes = () => { $('foe').textContent = `vs ${foeRobot()?.name || 'Crash dummy'}`; };
 const setFights = (v) => { arena.fights = v; $('mode').textContent = v ? 'Target fights back' : 'Target stands still'; $('mode').classList.toggle('on', v); };
+const grounds = () => { arena.ground = shelf.find(shelf.ground); $('ground').innerHTML = `<option value="plain"${arena.ground ? '' : ' selected'}>Plain arena</option>${choices(shelf.ground)}<option value="edit">Arena editor…</option>`; };
+$('ground').onchange = (e) => { const v = e.target.value; e.target.blur(); if (v === 'edit') { toMaker(); return; } shelf.ground = v; saveShelf(); grounds(); arena.again(); };
+let from = null; // the robot that was driving when the arena editor opened
+function toMaker() { from = mode === 'arena' ? arena.own : null; saveNow(); ed.cancel(); arena.stop(); mode = document.body.dataset.mode = 'maker'; $('toast').hidden = $('tip').hidden = true; mk.enter(); document.activeElement?.blur?.(); }
+$('arenas').onclick = toMaker;
 function toEditor() { arena.stop(); mode = document.body.dataset.mode = 'editor'; $('toast').hidden = true; ed.refresh(); }
 function keysHelp() { const M = arena.me.movers, use = new Map(); for (const d of M) { if (!use.has(d.bind)) use.set(d.bind, new Set()); use.get(d.bind).add(d.type === 'motor' ? 'Spin on or off' : d.type === 'slide' ? 'Punch' : d.act === 'crush' || d.act === 'grab' ? `Hold to ${d.act}` : ACTS[d.act].name); } const list = [['W A S D', 'Drive'], ...[...use].map(([k, s]) => [KEYS[k], [...s].join(' + ')])]; if (M.some((d) => d.type === 'slide' || d.act === 'swing')) list.push(['F', M.some((d) => d.type === 'slide') ? 'Hold to push' : 'Hold to lift']); list.push(['X', 'Roll back over'], ['T', 'Slow motion'], ['R', 'Restart']); $('keys').innerHTML = list.map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join(''); }
 const TUNERS = [['Weapon power', 'power', 0.4, 2, 0.1], ['Damage', 'damage', 0, 3, 0.1], ['Dummy weight', 'dummy', 0.5, 3, 0.25], ['Gravity', 'gravity', 0.4, 2.5, 0.1]], tuned = { power: 1, damage: 1, dummy: 1, gravity: 1.6 };
@@ -176,6 +187,7 @@ addEventListener('keydown', (e) => {
   wake(); const typing = e.target.matches?.('input[type=text],select,textarea'); if (typing) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
   if (bots?.open) { if (e.code === 'Escape') bots.shut(); return; }
   if (mode === 'arena') { if (e.metaKey || e.ctrlKey) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) { e.preventDefault(); document.activeElement?.blur?.(); } if (!e.repeat) { if (e.code === 'KeyR') arena.again(); if (e.code === 'KeyT') setSlow(arena.slow < 1 ? 1 : 0.2); if (e.code === 'Escape') { toEditor(); return; } } arena.keys.add(e.code); return; }
+  if (mode === 'maker') { mk.key(e); return; }
   if (mode !== 'editor') return; const mod = e.metaKey || e.ctrlKey; if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); return; } if (mod && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; } if (mod) return;
   if (!$('swap').hidden) { if (e.code === 'Escape') shut(); return; }
   if (e.code === 'Escape') { if (!$('start').hidden) $('start').hidden = true; else ed.cancel(); } if (!$('start').hidden) return;
@@ -184,10 +196,10 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => arena?.keys.delete(e.code)); addEventListener('blur', () => arena?.keys.clear());
 
 // ---------- start ----------
-function draw(dt) { if (mode === 'editor') { lookShop(); camera.updateMatrixWorld(); ed.tick(dt); canvas.style.cursor = ed.placing ? 'copy' : ed.drag ? 'grabbing' : ed.hot ? 'grab' : ''; renderer.render(shop, camera); hum?.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); } else if (mode === 'arena') { arena.update(dt); for (const e of arena.events.splice(0)) sound(e); hud(dt); renderer.render(ring, camera); } }
+function draw(dt) { if (mode === 'editor') { lookShop(); camera.updateMatrixWorld(); ed.tick(dt); canvas.style.cursor = ed.placing ? 'copy' : ed.drag ? 'grabbing' : ed.hot ? 'grab' : ''; renderer.render(shop, camera); hum?.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); } else if (mode === 'arena') { arena.update(dt); for (const e of arena.events.splice(0)) sound(e); hud(dt); renderer.render(ring, camera); } else if (mode === 'maker') { for (const e of mk.draw(dt)) sound(e); renderer.render(ring, camera); } }
 let last = 0; const frame = (t) => { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; draw(dt); requestAnimationFrame(frame); };
 RAPIER.init().then(() => {
-  load(); arena = new Arena(RAPIER, ring, camera, toast); if (innerWidth < 800) $('tune').open = false; mode = document.body.dataset.mode = 'editor'; ed = new Editor(shop, camera, panels); ed.set(robots[current]); palette();
+  load(); loadShelf(); arena = new Arena(RAPIER, ring, camera, toast); if (innerWidth < 800) $('tune').open = false; mode = document.body.dataset.mode = 'editor'; ed = new Editor(shop, camera, panels); ed.set(robots[current]); palette();
   $('frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => `<button data-frame="${k}"><img src="${picture(frameRobot(k).items, `f:${k}`)}" alt=""><b>${f.name}</b><span>${f.note}</span></button>`).join(''); if (!seen) toast('Pull an orange arrow to reshape a part.'); requestAnimationFrame(frame);
   bots = picker({ picture, mine: () => robots, on: {
     drive: (r) => { toArena(r); },
@@ -195,5 +207,6 @@ RAPIER.init().then(() => {
     open: (r) => { if (mode === 'arena') toEditor(); go(robots.indexOf(r)); },
     foe: (id) => { target = id; save(); setFights(id !== 'dummy'); foes(); arena.start(arena.defs[0], foeDef()); },
   } });
-  window.vrw = { bots, ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
+  mk = maker({ RAPIER, scene: ring, camera, canvas, view: arena.traps, picture: (k) => shoot(trapPicture(k), `t:${k}`), toast, on: { leave: () => { mk.leave(); toEditor(); }, test: () => { const own = from || robots[current]; mk.leave(); toArena(own); } } });
+  window.vrw = { mk, toMaker, bots, ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
 }).catch((e) => { $('loading').textContent = `This browser could not start the game: ${e.message}`; });
