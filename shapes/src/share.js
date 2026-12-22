@@ -1,6 +1,7 @@
 // Turns robots into a short text that can be kept anywhere or sent to someone, and back again.
 import { TYPES, KEYS, PAINTS, make, stamp, uid, resolve, solidsOf } from './parts.js';
 import { MATERIALS } from './materials.js';
+import { cleanLivery } from './livery.js';
 
 const HEAD = 'ROBOT1.', PLAIN = 'ROBOT0.', MOST = 400000, PARTS = 300, COPIES = 800;
 const through = async (bytes, stream, cap = Infinity) => {
@@ -12,7 +13,7 @@ const toText = (b) => { let s = ''; for (const x of b) s += String.fromCharCode(
 const toBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 export async function pack(robots) {
-  const slim = robots.map((r) => { const n = new Map(r.items.map((i, k) => [i.id, k])); return { n: r.name, i: r.items.map(({ id, on, ...i }) => ({ ...i, on: n.get(on) ?? null })) }; }), raw = new TextEncoder().encode(JSON.stringify(slim));
+  const slim = robots.map((r) => { const n = new Map(r.items.map((i, k) => [i.id, k])); return { n: r.name, c: r.livery, i: r.items.map(({ id, on, ...i }) => ({ ...i, on: n.get(on) ?? null })) }; }), raw = new TextEncoder().encode(JSON.stringify(slim));
   return typeof CompressionStream === 'undefined' ? PLAIN + toText(raw) : HEAD + toText(await through(raw, new CompressionStream('deflate-raw')));
 }
 // Nothing in a code is trusted: every number is brought back into its range and unknown parts are left out
@@ -34,6 +35,6 @@ function clean(o) {
     times[k] = (k ? times[i.on] : 1) * (x.copies || 1) * (x.mirror ? 2 : 1); items.push((made[k] = make(i.type, x)));
   });
   if (times.reduce((a, b) => a + b, 0) > COPIES) return null;
-  const r = { v: 1, id: uid(), name: (typeof o.n === 'string' && o.n.trim().slice(0, 24)) || 'Robot', items: stamp(items) };
+  const r = { v: 1, id: uid(), name: (typeof o.n === 'string' && o.n.trim().slice(0, 24)) || 'Robot', items: stamp(items), ...(cleanLivery(o.c) && { livery: cleanLivery(o.c) }) };
   try { for (const I of resolve(r)) solidsOf(I.item, I.T0); } catch { return null; } return r;
 }
