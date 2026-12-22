@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { TYPES, ACTS, moveOf, bothWays, KEYS, WEAPONS, FRAMES, PAINTS, LIMIT, frameRobot, examples, print, restore, toDef, massOf, resolve, solidsOf, setParam, make, stamp, uid, isMover, weightOf } from './parts.js';
 import { MATERIALS, coreHealth } from './materials.js';
 import { volume } from './geom.js';
-import { COUNT } from './sim.js';
+import { COUNT, TUNE } from './sim.js';
 import { dummy } from './dummy.js';
 import { inspect } from './check.js';
 import { Editor } from './editor.js';
@@ -14,11 +14,12 @@ import { picker } from './picker.js';
 import { maker, shelf, loadShelf, saveShelf, choices } from './maker.js';
 import { trapPicture } from './trapview.js';
 import { stock } from './roster.js';
+import { matchView } from './matchview.js';
 import { skin, paintMaterial, wheelMesh, trackMesh } from './view.js';
 import { LIVERIES, liveryOf, dress, colourOf, patternOf } from './livery.js';
 
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-let mode = 'loading', ed, arena, bots, mk;
+let mode = 'loading', ed, arena, bots, mk, bout;
 
 // ---------- saving ----------
 const STORE = 'vrw-shapes'; let robots = [], current = 0, lib = [], target = 'dummy', seen = false;
@@ -121,7 +122,7 @@ $('detail').addEventListener('click', (e) => {
 let press = null, carry = null;
 $('left').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; e.preventDefault(); b.focus(); const k = b.dataset.kind, same = kindKey(ed.placing) === k; if (same) ed.cancel(); else { ed.pick(fromKind(k)); carry = { x: e.clientX, y: e.clientY }; if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); } });
 $('left').addEventListener('click', (e) => { const f = e.target.closest('[data-forget]'); if (f) { lib = lib.filter((l) => l.id !== f.dataset.forget); palette(); save(); return; } const b = e.target.closest('[data-kind]'); if (b && e.detail === 0) ed.pick(fromKind(b.dataset.kind)); });
-canvas.addEventListener('pointerdown', (e) => { if (mode === 'loading') return; wake(); document.activeElement?.blur?.(); canvas.setPointerCapture(e.pointerId); if (mode === 'maker') { mk.down(e); return; } press = { x: e.clientX, y: e.clientY }; if (mode === 'arena') return; ed.aim(e); if (e.button === 0 && !e.altKey) press.used = ed.down() ; press.empty = !press.used && !ed.hit(); });
+canvas.addEventListener('pointerdown', (e) => { if (mode === 'loading' || mode === 'match') return; wake(); document.activeElement?.blur?.(); canvas.setPointerCapture(e.pointerId); if (mode === 'maker') { mk.down(e); return; } press = { x: e.clientX, y: e.clientY }; if (mode === 'arena') return; ed.aim(e); if (e.button === 0 && !e.altKey) press.used = ed.down() ; press.empty = !press.used && !ed.hit(); });
 addEventListener('pointermove', (e) => {
   if (mode === 'arena') { if (press) { arena.yaw -= (e.clientX - press.x) * 0.006; arena.pitch = Math.max(0.08, Math.min(1.35, arena.pitch + (e.clientY - press.y) * 0.005)); press = { x: e.clientX, y: e.clientY }; } return; }
   if (mode === 'maker') { mk.move(e); return; } if (mode !== 'editor') return; ed.aim(e); if (press && !press.used) { const dx = e.clientX - press.x, dy = e.clientY - press.y; if (Math.hypot(dx, dy) > 3) press.moved = true; orbit.yaw -= dx * 0.007; orbit.pitch = Math.max(-0.1, Math.min(1.5, orbit.pitch + dy * 0.006)); press.x = e.clientX; press.y = e.clientY; return; }
@@ -166,8 +167,13 @@ $('ground').onchange = (e) => { const v = e.target.value; e.target.blur(); if (v
 let from = null; // the robot that was driving when the arena editor opened
 function toMaker() { from = mode === 'arena' ? arena.own : null; saveNow(); ed.cancel(); arena.stop(); mode = document.body.dataset.mode = 'maker'; $('toast').hidden = $('tip').hidden = true; mk.enter(); document.activeElement?.blur?.(); }
 $('arenas').onclick = toMaker;
+// ---------- match ----------
+const fighter = (r, glow) => dress(toDef(r, glow, inspect(r).movers), r); let mine = null; // the slider settings while a match uses the standard ones
+const toScreens = () => { arena.stop(); arena.keys.clear(); mode = document.body.dataset.mode = 'match'; $('toast').hidden = $('tip').hidden = true; };
+$('versus').onclick = () => { saveNow(); ed.cancel(); $('start').hidden = $('swap').hidden = true; toScreens(); bout.setup(); }; $('leave').onclick = () => { $('leave').blur(); bout.ask(); };
+
 function toEditor() { arena.stop(); mode = document.body.dataset.mode = 'editor'; $('toast').hidden = true; ed.refresh(); }
-function keysHelp() { const M = arena.me.movers, use = new Map(); for (const d of M) { if (!use.has(d.bind)) use.set(d.bind, new Set()); use.get(d.bind).add(d.type === 'motor' ? 'Spin on or off' : d.type === 'slide' ? 'Punch' : d.act === 'crush' || d.act === 'grab' ? `Hold to ${d.act}` : ACTS[d.act].name); } const list = [['W A S D', 'Drive'], ...[...use].map(([k, s]) => [KEYS[k], [...s].join(' + ')])]; if (M.some((d) => d.type === 'slide' || d.act === 'swing')) list.push(['F', M.some((d) => d.type === 'slide') ? 'Hold to push' : 'Hold to lift']); list.push(['X', 'Roll back over'], ['T', 'Slow motion'], ['R', 'Restart']); $('keys').innerHTML = list.map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join(''); }
+function keysHelp() { const M = arena.me.movers, use = new Map(); for (const d of M) { if (!use.has(d.bind)) use.set(d.bind, new Set()); use.get(d.bind).add(d.type === 'motor' ? 'Spin on or off' : d.type === 'slide' ? 'Punch' : d.act === 'crush' || d.act === 'grab' ? `Hold to ${d.act}` : ACTS[d.act].name); } const list = [['W A S D', 'Drive'], ...[...use].map(([k, s]) => [KEYS[k], [...s].join(' + ')])]; if (M.some((d) => d.type === 'slide' || d.act === 'swing')) list.push(['F', M.some((d) => d.type === 'slide') ? 'Hold to push' : 'Hold to lift']); list.push(['X', 'Roll back over'], ...(arena.bout ? [] : [['T', 'Slow motion'], ['R', 'Restart']])); $('keys').innerHTML = list.map(([k, n]) => `<span><kbd>${k}</kbd>${n}</span>`).join(''); }
 const TUNERS = [['Weapon power', 'power', 0.4, 2, 0.1], ['Damage', 'damage', 0, 3, 0.1], ['Dummy weight', 'dummy', 0.5, 3, 0.25], ['Gravity', 'gravity', 0.4, 2.5, 0.1]], tuned = { power: 1, damage: 1, dummy: 1, gravity: 1.6 };
 function sliders() { $('sliders').innerHTML = TUNERS.map(([n, k, a, b, s]) => slider(`tune="${k}"`, n, arena.tune[k], [0, a, b, s], `${arena.tune[k].toFixed(1)}×`)).join(''); }
 $('sliders').addEventListener('input', (e) => { const k = e.target.dataset.tune; arena.tune[k] = +e.target.value; e.target.previousElementSibling.textContent = `${(+e.target.value).toFixed(1)}×`; }); $('sliders').addEventListener('change', (e) => { if (e.target.dataset.tune === 'dummy') arena.again(); e.target.blur(); }); $('reset').onclick = () => { Object.assign(arena.tune, tuned); sliders(); arena.again(); };
@@ -177,6 +183,7 @@ const setSlow = (v) => { arena.slow = v; $('slow').textContent = v < 1 ? 'Slow m
 for (const el of document.querySelectorAll('[data-hold]')) { const ks = () => (el.dataset.hold === 'fire' ? arena.me.movers.map((d) => d.bind) : [el.dataset.hold]); el.onpointerdown = (e) => { wake(); e.preventDefault(); el.setPointerCapture(e.pointerId); for (const k of ks()) arena.keys.add(k); }; el.onpointerup = el.onpointercancel = () => { for (const k of ks()) arena.keys.delete(k); }; }
 let hudT = 0; function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.12; const { me, foe, best } = arena, pct = (R) => Math.ceil(R.health * 100), side = (R, n) => { $(`${n}Name`).textContent = R.def.name; $(`${n}Pct`).textContent = R.dead ? 'Out' : `Core ${pct(R)}%`; $(`${n}Bar`).style.width = `${pct(R)}%`; }; side(me, 'me'); side(foe, 'foe');
+  if (arena.bout) { const t = Math.ceil(bout.clock), [a, b] = bout.score; $('clock').innerHTML = `<small>${a} : ${b}</small>${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; if (arena.hold > 0) { $('count').hidden = false; $('countN').textContent = Math.ceil(arena.hold); $('countT').textContent = 'Get ready'; return; } }
   const down = [me, foe].find((R) => R.count > 0 && !R.dead), left = down && Math.max(1, Math.ceil(COUNT - down.count)); $('count').hidden = !down; if (down) { $('countN').textContent = left; $('countT').textContent = down === me ? `You can't move.${me.wheels.some((w) => w.joint) ? ' Hold X and swing your weapon to get up' : ''}` : `${foe.def.name} can't move`; }
   const mo = me.movers.filter((d) => d.type === 'motor' && d.joint); $('stats').innerHTML = `${me.movers.filter((d) => d.act === 'flip' && d.joint).map((d) => `<dt>Flipper</dt><dd>${d.gas < 1 ? `${Math.round(d.gas * 100)}%` : 'Ready'}</dd>`).join('')}${mo.length ? `<dt>Spinner</dt><dd>${mo.map((d) => Math.round(arena.sim.rate(d) * 9.55)).join(', ')} rpm</dd>` : ''}<dt>Flips</dt><dd>${best.flips}</dd><dt>Highest throw</dt><dd>${best.air.toFixed(1)} m</dd><dt>Hardest hit</dt><dd>${(best.hit / 1000).toFixed(1)} kJ</dd>`;
   if (hum) { const f = Math.max(0, ...mo.map((d) => arena.sim.rate(d))); hum.g.gain.setTargetAtTime(muted ? 0 : Math.min(0.05, f / 1100), ac.currentTime, 0.08); hum.o.frequency.setTargetAtTime(35 + f * 2.4, ac.currentTime, 0.08); }
@@ -185,8 +192,8 @@ let hudT = 0; function hud(dt) {
 // ---------- keys ----------
 addEventListener('keydown', (e) => {
   wake(); const typing = e.target.matches?.('input[type=text],select,textarea'); if (typing) { if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); return; }
-  if (bots?.open) { if (e.code === 'Escape') bots.shut(); return; }
-  if (mode === 'arena') { if (e.metaKey || e.ctrlKey) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) { e.preventDefault(); document.activeElement?.blur?.(); } if (!e.repeat) { if (e.code === 'KeyR') arena.again(); if (e.code === 'KeyT') setSlow(arena.slow < 1 ? 1 : 0.2); if (e.code === 'Escape') { toEditor(); return; } } arena.keys.add(e.code); return; }
+  if (bots?.open) { if (e.code === 'Escape') bots.shut(); return; } if (bout?.open) { if (e.code === 'Escape') bout.escape(); return; }
+  if (mode === 'arena') { if (e.metaKey || e.ctrlKey) return; if (e.code === 'Space' || e.code.startsWith('Arrow')) { e.preventDefault(); document.activeElement?.blur?.(); } if (arena.bout) { if (e.code === 'Escape') { bout.ask(); return; } } else if (!e.repeat) { if (e.code === 'KeyR') arena.again(); if (e.code === 'KeyT') setSlow(arena.slow < 1 ? 1 : 0.2); if (e.code === 'Escape') { toEditor(); return; } } arena.keys.add(e.code); return; }
   if (mode === 'maker') { mk.key(e); return; }
   if (mode !== 'editor') return; const mod = e.metaKey || e.ctrlKey; if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); return; } if (mod && e.code === 'KeyY') { e.preventDefault(); ed.redo(); return; } if (mod) return;
   if (!$('swap').hidden) { if (e.code === 'Escape') shut(); return; }
@@ -196,8 +203,8 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => arena?.keys.delete(e.code)); addEventListener('blur', () => arena?.keys.clear());
 
 // ---------- start ----------
-function draw(dt) { if (mode === 'editor') { lookShop(); camera.updateMatrixWorld(); ed.tick(dt); canvas.style.cursor = ed.placing ? 'copy' : ed.drag ? 'grabbing' : ed.hot ? 'grab' : ''; renderer.render(shop, camera); hum?.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); } else if (mode === 'arena') { arena.update(dt); for (const e of arena.events.splice(0)) sound(e); hud(dt); renderer.render(ring, camera); } else if (mode === 'maker') { for (const e of mk.draw(dt)) sound(e); renderer.render(ring, camera); } }
-let last = 0; const frame = (t) => { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; draw(dt); requestAnimationFrame(frame); };
+function draw(dt) { if (mode === 'editor') { lookShop(); camera.updateMatrixWorld(); ed.tick(dt); canvas.style.cursor = ed.placing ? 'copy' : ed.drag ? 'grabbing' : ed.hot ? 'grab' : ''; renderer.render(shop, camera); hum?.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); } else if (mode === 'arena') { arena.update(dt); for (const e of arena.events.splice(0)) sound(e); hud(dt); renderer.render(ring, camera); } else if (mode === 'match') { spin += dt * 0.06; camera.clearViewOffset(); camera.position.set(Math.sin(spin) * 7.5, 4.2, Math.cos(spin) * 7.5); camera.lookAt(0, 0.4, 0); hum?.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); renderer.render(ring, camera); } else if (mode === 'maker') { for (const e of mk.draw(dt)) sound(e); renderer.render(ring, camera); } }
+let spin = 0, last = 0; const frame = (t) => { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; draw(dt); requestAnimationFrame(frame); };
 RAPIER.init().then(() => {
   load(); loadShelf(); arena = new Arena(RAPIER, ring, camera, toast); if (innerWidth < 800) $('tune').open = false; mode = document.body.dataset.mode = 'editor'; ed = new Editor(shop, camera, panels); ed.set(robots[current]); palette();
   $('frames').innerHTML = Object.entries(FRAMES).map(([k, f]) => `<button data-frame="${k}"><img src="${picture(frameRobot(k).items, `f:${k}`)}" alt=""><b>${f.name}</b><span>${f.note}</span></button>`).join(''); if (!seen) toast('Pull an orange arrow to reshape a part.'); requestAnimationFrame(frame);
@@ -205,8 +212,15 @@ RAPIER.init().then(() => {
     drive: (r) => { toArena(r); },
     copy: (r) => { if (mode === 'arena') toEditor(); r.id = uid(); robots.push(r); go(robots.length - 1); toast(`${r.name} is now yours to change`); },
     open: (r) => { if (mode === 'arena') toEditor(); go(robots.indexOf(r)); },
+    team: (list) => bout.team(list),
     foe: (id) => { target = id; save(); setFights(id !== 'dummy'); foes(); arena.start(arena.defs[0], foeDef()); },
   } });
   mk = maker({ RAPIER, scene: ring, camera, canvas, view: arena.traps, picture: (k) => shoot(trapPicture(k), `t:${k}`), toast, on: { leave: () => { mk.leave(); toEditor(); }, test: () => { const own = from || robots[current]; mk.leave(); toArena(own); } } });
-  window.vrw = { mk, toMaker, bots, ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
+  bout = matchView({ picture, mine: () => robots, arena, toast, pickTeam: (ids) => bots.show('team', ids), on: {
+    enter: () => { mine = { ...arena.tune }; Object.assign(arena.tune, TUNE); setSlow(1); },
+    fight: (me, foe, rules, ground) => { mode = document.body.dataset.mode = 'arena'; arena.ground = ground; arena.keys.clear(); camera.clearViewOffset(); arena.start(fighter(me, 0xe7b416), fighter(foe, 0x39b8ff), rules); hudT = 0; keysHelp(); document.activeElement?.blur?.(); },
+    screen: toScreens, leave: toEditor,
+    finish: () => { Object.assign(arena.tune, mine); }, // gets what summary() in match.js says: the place to hand out pieces
+  } });
+  window.vrw = { bout, mk, toMaker, bots, ed, arena, orbit, draw, camera, renderer, robots: () => robots, toArena, toEditor };
 }).catch((e) => { $('loading').textContent = `This browser could not start the game: ${e.message}`; });

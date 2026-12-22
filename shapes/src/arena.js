@@ -21,13 +21,14 @@ export class Arena {
     this.smoke = this.smoke.filter((x) => (x.t += sd) < x.end); const m = new THREE.Matrix4(), q = new Q(), s = new V(); this.smoke.forEach((x, i) => { x.p.addScaledVector(x.v, sd); const f = x.t / x.end; m.compose(x.p, q.setFromAxisAngle(UP, x.end * 9 + f), s.setScalar(x.s * (0.5 + 2.2 * f) * Math.min(1, (1 - f) * 2.5))); this.smokeMesh.setMatrixAt(i, m); });
     this.smokeMesh.count = this.smoke.length; this.smokeMesh.instanceMatrix.needsUpdate = true;
   }
-  start(def, foe) {
-    this.stop(); this.defs = [def, foe]; this.sim = new Sim(this.RAPIER, this.tune, Date.now(), this.ground); this.sim.tune = this.tune; this.traps.set(this.sim.traps); const [a, b] = this.ground ? STARTS : [{ x: 0, z: -3.5, yaw: 0 }, { x: 0, z: 1, yaw: Math.PI * 0.8 }];
+  // bout: a round of a match instead of free practice: { seed, spots, hold (seconds before it starts), drive: [me, foe] (who steers: a function (sim, own, other), or null for the keys), step(me, foe, time) (called after every step) }
+  start(def, foe, bout = null) {
+    this.stop(); this.defs = [def, foe]; this.bout = bout; this.hold = bout?.hold ?? 0; this.over = false; this.sim = new Sim(this.RAPIER, this.tune, bout?.seed ?? Date.now(), this.ground); this.sim.tune = this.tune; this.traps.set(this.sim.traps); const [a, b] = this.ground ? STARTS : bout ? bout.spots : [{ x: 0, z: -3.5, yaw: 0 }, { x: 0, z: 1, yaw: Math.PI * 0.8 }];
     this.me = this.sim.addRobot(def, { x: a.x, y: 0.01, z: a.z }, a.yaw); this.foe = this.sim.addRobot(foe, { x: b.x, y: 0.01, z: b.z }, b.yaw, foe.movers.length ? 1 : this.tune.dummy);
     Object.assign(this, { best: { air: 0, hit: 0, flips: 0 }, rest: this.foe.main.body.worldCom().y, acc: 0, oops: 0, jump: true, heading: 0, yaw: 0, zoom: 0 });
   }
   stop() { for (const v of this.views.values()) this.world.remove(v.o); this.views.clear(); this.sparks.length = this.smoke.length = 0; this.sim?.destroy(); this.sim = null; this.traps.set(null); }
-  again() { this.start(...this.defs); }
+  again() { this.start(...this.defs, this.bout); }
   view(p) {
     let v = this.views.get(p); if (!v) { v = { o: new THREE.Group(), version: -1 }; this.world.add(v.o); this.views.set(p, v); }
     const R = p.robot || p.from, dead = !!R?.dead || !p.robot, tag = p.version + (dead ? 0.5 : 0); if (v.version === tag) return v; v.version = tag; v.o.clear();
@@ -36,9 +37,9 @@ export class Arena {
   }
   update(dt) {
     const s = this.sim; if (!s) return; const k = this.keys, on = (...c) => c.some((q) => k.has(q)), I = this.me.input;
-    I.f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); I.t = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); I.keys = k; I.lift = on('KeyF'); I.up = +on('KeyX');
-    this.acc += Math.min(dt, 0.05) * this.slow; const t0 = performance.now(); let n = 0;
-    while (this.acc >= STEP) { pilot(s, this.foe, this.me, { fights: this.fights }); s.step(); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
+    if (!this.bout?.drive[0]) { I.f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'); I.t = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight'); I.keys = k; I.lift = on('KeyF'); I.up = +on('KeyX'); }
+    if (this.hold > 0) this.hold -= dt; else this.acc += Math.min(dt, 0.05) * this.slow; const t0 = performance.now(); let n = 0;
+    while (this.acc >= STEP) { this.steer(s); s.step(); this.bout?.step(this.me, this.foe, s.time); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
     const f = this.acc / STEP, a = new V(), b = new V(), q = new Q(), r = new Q(); for (const [p, v] of this.views) if (p.gone) { this.world.remove(v.o); this.views.delete(p); }
     for (const p of s.pieces) { const v = this.view(p); v.o.position.copy(a.copy(p.p0).lerp(b.copy(p.p1), f)); v.o.quaternion.copy(q.copy(p.q0).slerp(r.copy(p.q1), f)); }
     for (const R of s.robots) for (const b of this.views.get(R.main)?.belts || []) { const w = R.wheels.find((q) => q.on === b.key && q.joint); if (!w) continue; w.gone = (w.gone || 0) + s.turning(w) * w.r * dt * this.slow; b.run(w.gone * b.way); }
@@ -47,13 +48,18 @@ export class Arena {
     sp.forEach((x, i) => { x.v.y -= 16 * sd; x.p.addScaledVector(x.v, sd); if (x.p.y < 0.02) { x.p.y = 0.02; x.v.y *= -0.4; } q.setFromUnitVectors(z, one.copy(x.v).normalize()); m.compose(x.p, q, one.set(1, 1, Math.min(1.6, x.t * 5))); this.sparkMesh.setMatrixAt(i, m); }); this.sparkMesh.count = sp.length; this.sparkMesh.instanceMatrix.needsUpdate = true;
     this.traps.update(sd); this.burn(sd); this.follow(dt);
   }
+  steer(s) {
+    const { me, foe, bout } = this; if (!bout) { pilot(s, foe, me, { fights: this.fights }); return; }
+    if (this.over) { for (const R of [me, foe]) R.input = { f: 0, t: 0, lift: false, keys: new Set(), up: 0 }; return; } // the round is decided, nobody steers any more
+    for (const [n, own, other] of [[0, me, foe], [1, foe, me]]) bout.drive[n]?.(s, own, other);
+  }
   effect(e) {
     this.events.push(e); const mine = e.robot === this.me, foe = this.foe.def.name;
     if (e.type === 'hold') { if (e.robot === this.me) this.say(e.act === 'grab' ? 'Got it! Hold F to lift.' : 'Your claw is biting in!'); else if (e.foe === this.me) this.say(`${foe} has got hold of you`); return; }
     if (e.type === 'flip' && e.robot === this.foe) { const n = ++this.best.flips; this.say(n === 1 ? 'Flipped it!' : `Flipped it! That makes ${n}.`); }
     if (e.type === 'off' && e.name) this.say(`${mine ? 'You lost' : `${foe} lost`} ${e.name === 'Wheel' || e.name === 'Tooth' ? 'a' : mine ? 'your' : 'its'} ${e.name.toLowerCase()}`);
-    if (e.type === 'dead' && e.pit) { this.say(`${mine ? 'You' : foe} fell into the pit. Press R to restart.`); this.shake = 0.1; for (let i = 0; i < 8; i++) this.puff({ x: e.p.x, y: 0, z: e.p.z }, 1); return; }
-    if (e.type === 'dead') { this.say(`${mine ? 'Your' : foe}${e.counted ? `${mine ? ' robot' : ''} can't move and is counted out` : `${mine ? '' : "'s"} core broke`}. Press R to restart.`); if (!e.counted) { this.shake = 0.16; for (let i = 0; i < 60 && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 6), t: 0.3 + Math.random() * 0.5 }); for (let i = 0; i < 12; i++) this.puff(e.p, 1); } }
+    if (e.type === 'dead' && e.pit) { this.say(`${mine ? 'You' : foe} fell into the pit.${this.bout ? '' : ' Press R to restart.'}`); this.shake = 0.1; for (let i = 0; i < 8; i++) this.puff({ x: e.p.x, y: 0, z: e.p.z }, 1); return; }
+    if (e.type === 'dead') { this.say(`${mine ? 'Your' : foe}${e.counted ? `${mine ? ' robot' : ''} can't move and is counted out` : `${mine ? '' : "'s"} core broke`}.${this.bout ? '' : ' Press R to restart.'}`); if (!e.counted) { this.shake = 0.16; for (let i = 0; i < 60 && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 6), t: 0.3 + Math.random() * 0.5 }); for (let i = 0; i < 12; i++) this.puff(e.p, 1); } }
     if (e.type !== 'hit' || e.soft) return; if (e.own && e.robots[0] === this.me && !(this.sim.time < this.oops)) { this.oops = this.sim.time + 3; this.say('Your weapon hit your own robot'); } if (e.robots[0] && e.robots[1] && !e.own) this.best.hit = Math.max(this.best.hit, e.e); this.shake = Math.min(0.16, this.shake + e.e / 22000);
     for (let i = 0; i < Math.min(18, 2 + e.e / 70) && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(2 + Math.random() * 5), t: 0.12 + Math.random() * 0.35 });
   }

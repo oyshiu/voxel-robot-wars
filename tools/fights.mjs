@@ -5,8 +5,10 @@
 //   npm run fights -- --only saw        only the fights of one of them
 //   npm run fights -- --arena classic   on one of the ready-made arenas with traps (classic, sawmill, trapdoor)
 //   npm run fights -- --fights 12 --time 90
+//   npm run matchups                    the ready-built robots, and keeps the result for the computer opponent (shapes/src/matchups.js)
 // The same command always gives the same fights. Ends with an error if a robot breaks the game or hurts itself.
 import { fork } from 'node:child_process';
+import fs from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -37,7 +39,7 @@ export function alone(r, time = 4) {
 
 const file = fileURLToPath(import.meta.url);
 if (process.argv[1] === file) {
-  const { values: o } = parseArgs({ options: { weapons: { type: 'boolean' }, roster: { type: 'boolean' }, only: { type: 'string' }, arena: { type: 'string' }, fights: { type: 'string', default: '8' }, time: { type: 'string', default: '60' } } }), list = o.roster ? roster.map((q) => q.build()) : o.weapons ? plain() : examples();
+  const { values: o } = parseArgs({ options: { weapons: { type: 'boolean' }, roster: { type: 'boolean' }, save: { type: 'boolean' }, only: { type: 'string' }, arena: { type: 'string' }, fights: { type: 'string', default: '8' }, time: { type: 'string', default: '60' } } }), list = o.roster ? roster.map((q) => q.build()) : o.weapons ? plain() : examples();
   const ground = o.arena ? READY.find((q) => q.id === o.arena) : null; if (o.arena && !ground) { console.error(`There is no arena "${o.arena}". There is: ${READY.map((q) => q.id).join(', ')}`); process.exit(1); }
   if (process.send) { await RAPIER.init(); process.on('message', ([a, b, n]) => { let r; try { r = b === null ? alone(list[a]) : fight(list[a], list[b], n, +o.time, ground); } catch (e) { r = { error: String(e) }; } process.send({ a, b, n, ...r }); }); process.send('ready'); }
   else {
@@ -53,6 +55,7 @@ if (process.argv[1] === file) {
     console.log(`How often the robot on the left wins, or is ahead after ${o.time} s (${o.fights} fights each)\n`); console.log(''.padEnd(wide) + list.map((r) => r.name.padStart(wide)).join('') + 'overall'.padStart(wide));
     list.forEach((r, a) => { if (!picked(r)) return; const row = list.map((_, b) => (a === b ? null : against(a, b))), all = mean(row.filter((v) => v !== null)); console.log(r.name.padEnd(wide) + row.map(pct).join('') + pct(all) + (all > 0.7 ? '  too strong?' : all !== null && all < 0.3 ? '  too weak?' : '')); });
     console.log(''); for (const d of done) { if (d.error) { bad = true; console.log(`BROKEN  ${list[d.a].name}${d.b === null ? ' alone' : ` against ${list[d.b].name}, fight ${d.n ?? '?'}`}: ${d.error}`); } else if (d.b === null && (d.own || d.lost || d.health < 0.97)) { bad = true; console.log(`HURTS ITSELF  ${list[d.a].name}: hits itself ${d.own} times, loses ${d.lost} parts, core at ${Math.round(d.health * 100)}%`); } }
+    if (o.save && o.roster && !o.only && !o.arena && !bad) fs.writeFileSync(new URL('../shapes/src/matchups.js', import.meta.url), `// How often each ready-built robot (row) beats each other one (column), in percent. Made by "npm run matchups"; run that again after tuning.\nexport const ids = ${JSON.stringify(roster.map((q) => q.id))};\nexport const table = [\n${list.map((_, a) => `  [${list.map((_, b) => (a === b ? 50 : Math.round(against(a, b) * 100))).join(', ')}],`).join('\n')}\n];\n`);
     const f = done.filter((d) => d.how); console.log(`${f.length} fights: ${f.filter((d) => d.how === 'broke').length} by breaking the core, ${f.filter((d) => d.how === 'counted').length} counted out, ${ground ? `${f.filter((d) => d.how === 'pit').length} in a pit, ` : ''}${f.filter((d) => d.how === 'time').length} ran out of time (average ${Math.round(mean(f.map((d) => d.time)) ?? 0)} s)`); process.exitCode = bad ? 1 : 0;
   }
 }
