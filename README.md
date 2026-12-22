@@ -15,6 +15,7 @@ Browser game about building combat robots from stretchable parts and testing the
   - `livery.js`: each robot's colours and pattern (looks only). `view.js` bakes them, worn edges and bolts into one mesh per part
   - `sim.js`, `arena.js`, `dummy.js`: physics, damage, the test arena and the crash dummy
   - `editor.js`, `view.js`, `main.js`, `index.html`: what you see
+  - `jaws.js`: how grabbers and crushers take hold, bite and let go. A mover either spins (`motor`), swings (`hinge`, which can swing, flip, crush or grab) or punches (`slide`); see `move` in `TYPES` and `ACTS` in `parts.js`
   - `pilot.js`, `share.js`: drives a robot by itself; robots as a text code to share or back up
 - `tools/fights.mjs`: the fight simulator
 - `v0/`: the first prototype, kept playable

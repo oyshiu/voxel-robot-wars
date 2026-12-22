@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { Sim, STEP, HALF, TUNE } from './sim.js';
 import { pilot } from './pilot.js';
-import { partMeshes, wheelMesh, stage } from './view.js';
+import { partMeshes, wheelMesh, trackMesh, stage } from './view.js';
 
+const place = (T) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T.x), new THREE.Vector3(...T.y), new THREE.Vector3(...T.z)).setPosition(...T.t);
 const UP = new THREE.Vector3(0, 1, 0), V = THREE.Vector3, Q = THREE.Quaternion, turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Arena {
   constructor(RAPIER, scene, camera, say) {
@@ -28,7 +29,8 @@ export class Arena {
   view(p) {
     let v = this.views.get(p); if (!v) { v = { o: new THREE.Group(), version: -1 }; this.world.add(v.o); this.views.set(p, v); }
     const R = p.robot || p.from, dead = !!R?.dead || !p.robot, tag = p.version + (dead ? 0.5 : 0); if (v.version === tag) return v; v.version = tag; v.o.clear();
-    for (const part of p.parts) v.o.add(partMeshes(part, dead)); if (p.wheel) v.o.add(wheelMesh(p.wheel, p.wheel.color ?? R?.def.glow ?? 0xffffff)); return v;
+    v.belts = []; for (const part of p.parts) { v.o.add(partMeshes(part, dead)); if (part.belt && part.state.length === part.full) { const o = trackMesh(part.belt.p, R.def.wheels.find((w) => w.on === part.key)?.color ?? R.def.glow), g = new THREE.Group(); g.applyMatrix4(place(part.belt.T)); g.add(o); v.o.add(g); v.belts.push({ run: o.userData.run, key: part.key, way: part.belt.T.x[2] > 0 ? 1 : -1 }); } }
+    if (p.wheel && !(p.wheel.track && p.robot)) v.o.add(wheelMesh(p.wheel, p.wheel.color ?? R?.def.glow ?? 0xffffff)); return v;
   }
   update(dt) {
     const s = this.sim; if (!s) return; const k = this.keys, on = (...c) => c.some((q) => k.has(q)), I = this.me.input;
@@ -37,6 +39,7 @@ export class Arena {
     while (this.acc >= STEP) { pilot(s, this.foe, this.me, { fights: this.fights }); s.step(); this.acc -= STEP; this.best.air = Math.max(this.best.air, this.foe.main.body.worldCom().y - this.rest); if (++n > 8 || performance.now() - t0 > 28) { this.acc = 0; break; } }
     const f = this.acc / STEP, a = new V(), b = new V(), q = new Q(), r = new Q(); for (const [p, v] of this.views) if (p.gone) { this.world.remove(v.o); this.views.delete(p); }
     for (const p of s.pieces) { const v = this.view(p); v.o.position.copy(a.copy(p.p0).lerp(b.copy(p.p1), f)); v.o.quaternion.copy(q.copy(p.q0).slerp(r.copy(p.q1), f)); }
+    for (const R of s.robots) for (const b of this.views.get(R.main)?.belts || []) { const w = R.wheels.find((q) => q.on === b.key && q.joint); if (!w) continue; w.gone = (w.gone || 0) + s.turning(w) * w.r * dt * this.slow; b.run(w.gone * b.way); }
     for (const e of s.takeFx()) this.effect(e);
     const m = new THREE.Matrix4(), z = new V(0, 0, 1), one = new V(), sd = dt * this.slow, sp = this.sparks = this.sparks.filter((x) => (x.t -= sd) > 0);
     sp.forEach((x, i) => { x.v.y -= 16 * sd; x.p.addScaledVector(x.v, sd); if (x.p.y < 0.02) { x.p.y = 0.02; x.v.y *= -0.4; } q.setFromUnitVectors(z, one.copy(x.v).normalize()); m.compose(x.p, q, one.set(1, 1, Math.min(1.6, x.t * 5))); this.sparkMesh.setMatrixAt(i, m); }); this.sparkMesh.count = sp.length; this.sparkMesh.instanceMatrix.needsUpdate = true;
@@ -44,6 +47,7 @@ export class Arena {
   }
   effect(e) {
     this.events.push(e); const mine = e.robot === this.me, foe = this.foe.def.name;
+    if (e.type === 'hold') { if (e.robot === this.me) this.say(e.act === 'grab' ? 'Got it! Hold F to lift.' : 'Your claw is biting in!'); else if (e.foe === this.me) this.say(`${foe} has got hold of you`); return; }
     if (e.type === 'flip' && e.robot === this.foe) { const n = ++this.best.flips; this.say(n === 1 ? 'Flipped it!' : `Flipped it! That makes ${n}.`); }
     if (e.type === 'off' && e.name) this.say(`${mine ? 'You lost' : `${foe} lost`} ${e.name === 'Wheel' || e.name === 'Tooth' ? 'a' : mine ? 'your' : 'its'} ${e.name.toLowerCase()}`);
     if (e.type === 'dead') { this.say(`${mine ? 'Your' : foe}${e.counted ? `${mine ? ' robot' : ''} can't move and is counted out` : `${mine ? '' : "'s"} core broke`}. Press R to restart.`); if (!e.counted) { this.shake = 0.16; for (let i = 0; i < 60 && this.sparks.length < 260; i++) this.sparks.push({ p: new V().copy(e.p), v: new V(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 6), t: 0.3 + Math.random() * 0.5 }); for (let i = 0; i < 12; i++) this.puff(e.p, 1); } }

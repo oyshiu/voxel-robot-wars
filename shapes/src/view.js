@@ -29,6 +29,8 @@ export const look = (poly) => { if (!looksOf.has(poly)) looksOf.set(poly, bevel(
 const LOOKS = {
   alu: { metalness: 0.06, roughness: 0.58, wear: 'chips', tone: 0.92, edge: [0xdfe5ee, 0.28], stud: () => 0xd5dbe4 }, // painted
   steel: { metalness: 0.7, roughness: 0.42, wear: 'brushed', tone: 0.82, edge: [0xdfe5ee, 0.4], stud: () => 0x565d68 }, // heavy, brushed
+  titanium: { metalness: 0.45, roughness: 0.36, wear: 'brushed', tone: 0.95, edge: [0xffe9c9, 0.4], stud: () => 0xc9b48f }, // pale and warm
+  hard: { metalness: 0.85, roughness: 0.22, wear: 'brushed', tone: 0.6, edge: [0xbfd4ff, 0.6], stud: () => 0x2e3440 }, // dark, with bright edges
   plastic: { metalness: 0, roughness: 0.3, wear: 'scuffs', tone: 0.92, edge: 1.45, stud: (c) => mix(c, 0xffffff, 0.18) }, // glossy toy
   rubber: { metalness: 0, roughness: 0.96, wear: 'grooves', tone: 0.92, edge: 1.6, stud: null },
 };
@@ -174,6 +176,23 @@ export function wheelMesh(w, color) {
   }
   const g = new THREE.Group(); for (const [geo, m] of wheels.get(k)) g.add(mesh(geo, m)); g.position.set(w.x, w.y, w.z); return g;
 }
+// the rollers, hubs and lugs of a track, in the space of the part; the belt itself is one of the robot's solids
+const LUG = new THREE.BoxGeometry(1, 1, 1);
+export function trackMesh(p, color) {
+  const g = new THREE.Group(), c = Math.max(0.01, p.l / 2 - p.r), r = p.r, y = p.w / 2 + 0.015, n = Math.max(2, Math.min(5, Math.round((2 * c) / (1.7 * r)) + 1)), loop = 4 * c + 2 * Math.PI * r, lugs = Math.round(loop / 0.09);
+  for (let i = 0; i < n; i++) { const w = wheelHub(r * 0.72, p.w + 0.02, color); w.rotation.z = Math.PI / 2; w.position.set(-c + (2 * c * i) / (n - 1), y, 0); g.add(w); }
+  const o = new THREE.InstancedMesh(LUG, material('rubber', 0x3a3e45), lugs); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; g.add(o);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), s = new THREE.Vector3(0.035, p.w * 0.98, 0.016), a1 = 2 * c, a2 = a1 + Math.PI * r, a3 = a2 + 2 * c;
+  g.userData.run = (d) => { // moves the lugs along the belt; d in metres
+    for (let i = 0; i < lugs; i++) {
+      const k = ((((i * loop) / lugs + d) % loop) + loop) % loop; let x, z, a;
+      if (k < a1) [x, z, a] = [-c + k, r, 0]; else if (k < a2) { a = (k - a1) / r; [x, z] = [c + Math.sin(a) * r, Math.cos(a) * r]; } else if (k < a3) [x, z, a] = [c - (k - a2), -r, Math.PI]; else { a = Math.PI + (k - a3) / r; [x, z] = [-c + Math.sin(a) * r, Math.cos(a) * r]; }
+      o.setMatrixAt(i, m.compose(at.set(x, y, z), q.setFromAxisAngle(Y, a), s));
+    }
+    o.instanceMatrix.needsUpdate = true;
+  }; g.userData.run(0); return g;
+}
+function wheelHub(r, w, color) { const k = ['hub', r, w, color].join(); if (!wheels.has(k)) { const turn = (p) => place(p, { rz: 90 }); wheels.set(k, [[bevel(turn(cone(r, r, w, 12)), 0.008), material('alu', 0x6f7681)], [turn(cone(r * 0.45, r * 0.45, w + 0.02, 6)), material('plastic', color)]]); } const g = new THREE.Group(); for (const [p, m] of wheels.get(k)) g.add(mesh(geometry(p), m)); return g; }
 const tex = (w, h, draw, rx, ry) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; return t; };
 export function stage(scene) {
   const A = HALF, floor = tex(256, 256, (g, w, h) => { g.fillStyle = '#454a51'; g.fillRect(0, 0, w, h); for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${i % 2 ? '0,0,0' : '255,255,255'},${Math.random() * 0.045})`; g.fillRect(Math.random() * w, Math.random() * h, Math.random() * 26, 1 + Math.random() * 2); } g.strokeStyle = '#30343a'; g.lineWidth = 4; g.strokeRect(0, 0, w, h); }, A / 1.5, A / 1.5);
